@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>日夜循环 — Day → Night → Day Light Transition</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#000; color:#fff; font-family:system-ui; overflow-x:hidden; }
+
+canvas { position:fixed; top:0; left:0; z-index:0; }
+
+.overlay { position:relative; z-index:1; pointer-events:none; }
+.panel { height:100vh; display:flex; align-items:center; justify-content:center;
+  flex-direction:column; gap:12px; }
+.panel h2 { font-size:clamp(2rem,5vw,4rem); font-weight:900;
+  text-shadow:0 0 80px rgba(0,0,0,0.9); }
+.panel p  { font-size:1rem; color:#aaa; max-width:500px; text-align:center;
+  text-shadow:0 0 40px rgba(0,0,0,0.9); }
+
+.top-label { position:fixed; top:24px; left:50%; transform:translateX(-50%);
+  z-index:10; font-size:0.85rem; color:#4ade80; font-family:monospace;
+  background:rgba(0,0,0,0.7); padding:6px 16px; border-radius:20px; pointer-events:none; }
+
+.scroll-container { height:500vh; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div class="top-label">日夜循环</div>
+
+<div class="overlay">
+  <div class="scroll-container">
+    <div class="panel"><h2>Day</h2><p>蓝色天空 · 白色阳光 · 高环境光</p></div>
+    <div class="panel"><h2>Sunset</h2><p>橙色夕阳 · 暖色环境 · 天空渐变</p></div>
+    <div class="panel"><h2>Night</h2><p>深色夜空 · 星光可见 · 点光源变暗</p></div>
+    <div class="panel"><h2>Dawn</h2><p>晨光渐亮 · 天空回暖</p></div>
+    <div class="panel"><h2>Day</h2><p>回到白昼，完成一次完整循环</p></div>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.174.0/build/three.module.js" } }
+</script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/ScrollTrigger.min.js"></script>
+
+<script type="module">
+import * as THREE from 'three';
+const { gsap, ScrollTrigger } = window;
+gsap.registerPlugin(ScrollTrigger);
+
+// ── 场景初始化 ──
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(55, window.innerWidth/window.innerHeight, 0.1, 200);
+camera.position.set(0, 1, 8);
+camera.lookAt(0, 0, 0);
+
+// ── 天空球 ──
+const skyGeo = new THREE.SphereGeometry(50, 32, 32);
+const skyMat = new THREE.ShaderMaterial({
+  uniforms: { uProgress: { value: 0 } },
+  vertexShader: /*glsl*/`
+    varying vec3 vWorldPos;
+    void main() {
+      vec4 wp = modelMatrix * vec4(position, 1.0);
+      vWorldPos = wp.xyz;
+      gl_Position = projectionMatrix * viewMatrix * wp;
+    }
+  `,
+  fragmentShader: /*glsl*/`
+    varying vec3 vWorldPos;
+    uniform float uProgress;
+
+    void main() {
+      float h = normalize(vWorldPos).y;
+      vec3 day = mix(vec3(0.3, 0.5, 0.9), vec3(0.7, 0.8, 1.0), max(0.0, h));
+      vec3 night = mix(vec3(0.02, 0.02, 0.08), vec3(0.05, 0.03, 0.15), max(0.0, h));
+      vec3 col = mix(day, night, uProgress);
+      float horizon = smoothstep(0.0, 0.05, abs(h));
+      col += vec3(0.3, 0.2, 0.05) * horizon * (1.0 - uProgress) * 0.3;
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `,
+  side: THREE.BackSide,
+  depthWrite: false
+});
+const sky = new THREE.Mesh(skyGeo, skyMat);
+sky.renderOrder = -1;
+scene.add(sky);
+
+// ── 灯光 ──
+const ambient = new THREE.AmbientLight(0x334466, 0.8);
+scene.add(ambient);
+
+const sun = new THREE.DirectionalLight(0xffeedd, 3);
+sun.position.set(5, 8, 3);
+sun.castShadow = true;
+sun.shadow.mapSize.set(512, 512);
+scene.add(sun);
+
+const point1 = new THREE.PointLight(0x4ade80, 40, 15);
+point1.position.set(3, 2, 4);
+scene.add(point1);
+
+const point2 = new THREE.PointLight(0xf472b6, 30, 12);
+point2.position.set(-3, -1, 3);
+scene.add(point2);
+
+// ── 地面参考物体 ──
+const centerGeo = new THREE.TorusKnotGeometry(0.5, 0.12, 64, 16);
+const centerMat = new THREE.MeshStandardMaterial({ color:0x4ade80, metalness:0.5, roughness:0.3, emissive:0x1a3a1a, emissiveIntensity:0.2 });
+const centerMesh = new THREE.Mesh(centerGeo, centerMat);
+centerMesh.castShadow = true;
+scene.add(centerMesh);
+
+// ── 粒子星空 ──
+const starGeo = new THREE.BufferGeometry();
+const starCount = 600;
+const starArr = new Float32Array(starCount*3);
+for (let i=0; i<starCount; i++) {
+  starArr[i*3] = (Math.random()-0.5)*40;
+  starArr[i*3+1] = (Math.random()-0.5)*25;
+  starArr[i*3+2] = (Math.random()-0.5)*20 - 5;
+}
+starGeo.setAttribute('position', new THREE.BufferAttribute(starArr, 3));
+const starMat = new THREE.PointsMaterial({ size:0.04, color:0x8888cc, blending:THREE.AdditiveBlending, depthWrite:false, transparent:true, opacity:0.4 });
+const stars = new THREE.Points(starGeo, starMat);
+scene.add(stars);
+
+// ── 滚动时间线 ──
+const tl = gsap.timeline({
+  scrollTrigger: {
+    trigger: '.scroll-container',
+    start: 'top top',
+    end: 'bottom bottom',
+    scrub: true,
+    pin: true
+  }
+});
+
+// Phase 0 (Day, 0-0.05): hold day
+tl.to(ambient, { color: new THREE.Color(0x334466), intensity: 0.8, duration: 0.02 }, 0);
+tl.to(sun, { color: new THREE.Color(0xffeedd), intensity: 3, duration: 0.02 }, 0);
+tl.to(sun.position, { x: 5, y: 8, z: 3, duration: 0.02 }, 0);
+tl.to(skyMat.uniforms.uProgress, { value: 0, duration: 0.02 }, 0);
+tl.to(starMat, { opacity: 0.3, duration: 0.02 }, 0);
+tl.to(point1, { intensity: 40, duration: 0.02 }, 0);
+tl.to(point2, { intensity: 30, duration: 0.02 }, 0);
+
+// Phase 1 (Sunset 0.05-0.3): day → evening
+tl.to(ambient, { color: new THREE.Color(0x996644), intensity: 1.0, duration: 0.1 }, 0.05);
+tl.to(sun, { color: new THREE.Color(0xff8844), intensity: 5, duration: 0.1 }, 0.1);
+tl.to(sun.position, { x: 2, y: 4, z: 3, duration: 0.1 }, 0.1);
+tl.to(skyMat.uniforms.uProgress, { value: 0.4, duration: 0.1 }, 0.1);
+tl.to(starMat, { opacity: 0.5, duration: 0.1 }, 0.1);
+
+// Phase 2 (Night 0.3-0.55): full night
+tl.to(ambient, { color: new THREE.Color(0x112244), intensity: 0.25, duration: 0.12 }, 0.3);
+tl.to(sun, { color: new THREE.Color(0x334488), intensity: 0.5, duration: 0.12 }, 0.35);
+tl.to(sun.position, { x: -5, y: -5, z: 3, duration: 0.12 }, 0.35);
+tl.to(skyMat.uniforms.uProgress, { value: 1.0, duration: 0.12 }, 0.35);
+tl.to(starMat, { opacity: 1.0, duration: 0.12 }, 0.35);
+tl.to(point1, { intensity: 8, duration: 0.12 }, 0.35);
+tl.to(point2, { intensity: 5, duration: 0.12 }, 0.35);
+
+// Phase 3 (Dawn 0.55-0.85): night → morning
+tl.to(ambient, { color: new THREE.Color(0x8899cc), intensity: 1.0, duration: 0.15 }, 0.55);
+tl.to(sun, { color: new THREE.Color(0xff8844), intensity: 4, duration: 0.12 }, 0.65);
+tl.to(sun.position, { x: 2, y: 3, z: 3, duration: 0.12 }, 0.65);
+tl.to(skyMat.uniforms.uProgress, { value: 0.3, duration: 0.15 }, 0.55);
+tl.to(starMat, { opacity: 0.6, duration: 0.15 }, 0.55);
+tl.to(point1, { intensity: 20, duration: 0.12 }, 0.65);
+tl.to(point2, { intensity: 15, duration: 0.12 }, 0.65);
+
+// Phase 4 (Day 0.85-1.0): full day again
+tl.to(ambient, { color: new THREE.Color(0x334466), intensity: 0.8, duration: 0.08 }, 0.85);
+tl.to(sun, { color: new THREE.Color(0xffeedd), intensity: 3, duration: 0.08 }, 0.88);
+tl.to(sun.position, { x: 5, y: 8, z: 3, duration: 0.08 }, 0.88);
+tl.to(skyMat.uniforms.uProgress, { value: 0, duration: 0.08 }, 0.88);
+tl.to(starMat, { opacity: 0.3, duration: 0.08 }, 0.88);
+tl.to(point1, { intensity: 40, duration: 0.08 }, 0.88);
+tl.to(point2, { intensity: 30, duration: 0.08 }, 0.88);
+
+// ── rAF ──
+function animate() {
+  requestAnimationFrame(animate);
+  centerMesh.rotation.y += 0.003;
+  renderer.render(scene, camera);
+}
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  ScrollTrigger.refresh();
+});
+</script>
+</body>
+</html>

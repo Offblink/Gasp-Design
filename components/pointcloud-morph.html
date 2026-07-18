@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Point Cloud Morph</title>
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: #0a0a0f;
+  overflow-x: hidden;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+
+#canvas-container {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+}
+
+canvas { display: block; }
+
+/* Scroll driver — tall enough for 5 transitions */
+.scroll-spacer { height: 500vh; position: relative; z-index: 0; }
+
+/* Shape name overlay */
+.shape-label {
+  position: fixed;
+  bottom: 48px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  color: rgba(255,255,255,0.85);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  pointer-events: none;
+  transition: opacity 0.4s;
+}
+
+/* Progress dots */
+.progress-dots {
+  position: fixed;
+  right: 24px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.progress-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.2);
+  transition: background 0.4s, transform 0.3s;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.progress-dot.active {
+  background: rgba(255,255,255,0.9);
+  transform: scale(1.5);
+  box-shadow: 0 0 12px rgba(255,255,255,0.3);
+}
+</style>
+</head>
+<body>
+
+<div id="canvas-container"></div>
+<div class="scroll-spacer"></div>
+<div class="shape-label" id="shapeLabel">Sphere</div>
+<div class="progress-dots" id="progressDots"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.7/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.7/ScrollTrigger.min.js"></script>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+// ──────────────────────── Scene Setup ────────────────────────
+const container = document.getElementById('canvas-container');
+const scene = new THREE.Scene();
+
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.z = 8;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+container.appendChild(renderer.domElement);
+
+// ──────────────────────── Particles ────────────────────────
+const COUNT = 3000;
+const geometry = new THREE.BufferGeometry();
+const positions = new Float32Array(COUNT * 3);
+const colors = new Float32Array(COUNT * 3);
+
+for (let i = 0; i < COUNT; i++) {
+  positions[i * 3] = (Math.random() - 0.5) * 10;
+  positions[i * 3 + 1] = (Math.random() - 0.5) * 10;
+  positions[i * 3 + 2] = (Math.random() - 0.5) * 10;
+  colors[i * 3] = 0.2 + Math.random() * 0.3;
+  colors[i * 3 + 1] = 0.6 + Math.random() * 0.4;
+  colors[i * 3 + 2] = 0.4 + Math.random() * 0.3;
+}
+
+geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+const material = new THREE.PointsMaterial({
+  size: 0.04,
+  vertexColors: true,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+  transparent: true,
+  opacity: 0.9,
+});
+
+const points = new THREE.Points(geometry, material);
+scene.add(points);
+
+// ──────────────────────── Lighting (pulse later) ────────────────────────
+const ambientLight = new THREE.AmbientLight(0x222244);
+scene.add(ambientLight);
+
+const pointLight = new THREE.PointLight(0x4488ff, 1.5, 20);
+pointLight.position.set(2, 2, 4);
+scene.add(pointLight);
+
+// ──────────────────────── Shape Generators ────────────────────────
+
+function fibonacciSphere(n) {
+  const pts = [];
+  const phi = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < n; i++) {
+    const y = 1 - (i / (n - 1)) * 2;
+    const radius = Math.sqrt(1 - y * y);
+    const theta = phi * i;
+    pts.push(radius * Math.cos(theta), y, radius * Math.sin(theta));
+  }
+  return new Float32Array(pts);
+}
+
+function cubeProjection(n) {
+  const pts = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    // Random point on cube surface, normalize to unit sphere
+    const face = Math.floor(Math.random() * 6);
+    let x, y, z;
+    const u = Math.random() * 2 - 1;
+    const v = Math.random() * 2 - 1;
+    switch (face) {
+      case 0: x = 1; y = u; z = v; break;
+      case 1: x = -1; y = u; z = v; break;
+      case 2: x = u; y = 1; z = v; break;
+      case 3: x = u; y = -1; z = v; break;
+      case 4: x = u; y = v; z = 1; break;
+      default: x = u; y = v; z = -1; break;
+    }
+    const len = Math.sqrt(x * x + y * y + z * z);
+    pts[i * 3] = x / len;
+    pts[i * 3 + 1] = y / len;
+    pts[i * 3 + 2] = z / len;
+  }
+  return pts;
+}
+
+function torusKnot(n) {
+  const pts = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const t = (i / n) * Math.PI * 2;
+    const r = 0.5;
+    const R = 0.8;
+    const x = (R + r * Math.cos(3 * t)) * Math.cos(2 * t);
+    const y = (R + r * Math.cos(3 * t)) * Math.sin(2 * t);
+    const z = r * Math.sin(3 * t);
+    // Jitter
+    const jx = (Math.random() - 0.5) * 0.15;
+    const jy = (Math.random() - 0.5) * 0.15;
+    const jz = (Math.random() - 0.5) * 0.15;
+    const len = Math.sqrt(x * x + y * y + z * z);
+    pts[i * 3] = (x / len) + jx;
+    pts[i * 3 + 1] = (y / len) + jy;
+    pts[i * 3 + 2] = (z / len) + jz;
+  }
+  return pts;
+}
+
+function textShape(n, text) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 140px "Noto Sans SC", "Microsoft YaHei", "Segoe UI", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 128, 128);
+
+  const imageData = ctx.getImageData(0, 0, 256, 256);
+  const pixels = imageData.data;
+  let lit = [];
+  for (let y = 0; y < 256; y++) {
+    for (let x = 0; x < 256; x++) {
+      const idx = (y * 256 + x) * 4;
+      if (pixels[idx] > 100) {
+        lit.push({ x: (x - 128) / 128, y: -(y - 128) / 128, z: 0 });
+      }
+    }
+  }
+
+  const pts = new Float32Array(n * 3);
+  if (lit.length === 0) {
+    // Fallback
+    for (let i = 0; i < n; i++) {
+      pts[i * 3] = (Math.random() - 0.5) * 2;
+      pts[i * 3 + 1] = (Math.random() - 0.5) * 2;
+      pts[i * 3 + 2] = 0;
+    }
+    return pts;
+  }
+
+  for (let i = 0; i < n; i++) {
+    const p = lit[Math.floor(Math.random() * lit.length)];
+    const jx = (Math.random() - 0.5) * 0.03;
+    const jy = (Math.random() - 0.5) * 0.03;
+    pts[i * 3] = p.x + jx;
+    pts[i * 3 + 1] = p.y + jy;
+    pts[i * 3 + 2] = p.z + (Math.random() - 0.5) * 0.1;
+  }
+  return pts;
+}
+
+function icosahedron(n) {
+  const t = (1 + Math.sqrt(5)) / 2;
+  const verts = [
+    [-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0],
+    [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t],
+    [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]
+  ].map(v => {
+    const len = Math.sqrt(v[0]*v[0] + v[1]*v[1] + v[2]*v[2]);
+    return [v[0]/len, v[1]/len, v[2]/len];
+  });
+
+  const faces = [
+    [0,11,5], [0,5,1], [0,1,7], [0,7,10], [0,10,11],
+    [1,5,9], [5,11,4], [11,10,2], [10,7,6], [7,1,8],
+    [3,9,4], [3,4,2], [3,2,6], [3,6,8], [3,8,9],
+    [4,9,5], [2,4,11], [6,2,10], [8,6,7], [9,8,1]
+  ];
+
+  const pts = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const face = faces[Math.floor(Math.random() * faces.length)];
+    const a = verts[face[0]], b = verts[face[1]], c = verts[face[2]];
+    const u = Math.random(), v = Math.random();
+    const w = u + v > 1 ? 1 - u : u;
+    const x = u + v > 1 ? 1 - v : v;
+    const tVal = 1 - w - x;
+    pts[i * 3] = a[0]*tVal + b[0]*w + c[0]*x;
+    pts[i * 3 + 1] = a[1]*tVal + b[1]*w + c[1]*x;
+    pts[i * 3 + 2] = a[2]*tVal + b[2]*w + c[2]*x;
+    // Normalize to sphere + jitter
+    const len = Math.sqrt(pts[i*3]**2 + pts[i*3+1]**2 + pts[i*3+2]**2);
+    pts[i * 3] = pts[i*3]/len + (Math.random() - 0.5) * 0.05;
+    pts[i * 3 + 1] = pts[i*3+1]/len + (Math.random() - 0.5) * 0.05;
+    pts[i * 3 + 2] = pts[i*3+2]/len + (Math.random() - 0.5) * 0.05;
+  }
+  return pts;
+}
+
+// ──────────────────────── Precompute Shapes ────────────────────────
+const shapeNames = ['Sphere', 'Cube', 'Torus Knot', 'AI', '\u52A8', 'Icosahedron'];
+const shapes = [
+  fibonacciSphere(COUNT),
+  cubeProjection(COUNT),
+  torusKnot(COUNT),
+  textShape(COUNT, 'AI'),
+  textShape(COUNT, '\u52A8'),
+  icosahedron(COUNT)
+];
+
+const colorPalettes = [
+  [0.2, 0.9, 0.35],  // green
+  [0.25, 0.5, 0.95],  // blue
+  [0.7, 0.3, 0.95],   // purple
+  [0.95, 0.3, 0.55],  // pink
+  [0.2, 0.85, 0.4],   // green variant
+  [0.2, 0.75, 0.75],  // teal
+];
+
+// ──────────────────────── Build Progress Dots ────────────────────────
+const dotsContainer = document.getElementById('progressDots');
+for (let i = 0; i < shapeNames.length; i++) {
+  const dot = document.createElement('div');
+  dot.className = 'progress-dot';
+  if (i === 0) dot.classList.add('active');
+  dot.addEventListener('click', () => {
+    // Scroll to that section
+    const sectionH = window.innerHeight * 5 / 5; // 5 sections in 500vh
+    window.scrollTo({ top: sectionH * i, behavior: 'smooth' });
+  });
+  dotsContainer.appendChild(dot);
+}
+
+// ──────────────────────── Interpolation + Animation ────────────────────────
+const label = document.getElementById('shapeLabel');
+const posAttr = geometry.attributes.position;
+const colAttr = geometry.attributes.color;
+const posArray = posAttr.array;
+const colArray = colAttr.array;
+const dots = dotsContainer.querySelectorAll('.progress-dot');
+
+function lerp(a, b, t) { return a + (b - a) * t; }
+
+function lerpColor(c1, c2, t) {
+  return [
+    lerp(c1[0], c2[0], t),
+    lerp(c1[1], c2[1], t),
+    lerp(c1[2], c2[2], t),
+  ];
+}
+
+let currentProgress = 0;
+let currentShapeIdx = 0;
+
+function updatePoints(progress) {
+  // progress: 0 to shapes.length-1
+  const segFloat = Math.min(progress, shapes.length - 1.0001);
+  const idx = Math.floor(segFloat);
+  const t = segFloat - idx;
+  const nextIdx = Math.min(idx + 1, shapes.length - 1);
+
+  const fromShape = shapes[idx];
+  const toShape = shapes[nextIdx];
+  const fromColor = colorPalettes[idx];
+  const toColor = colorPalettes[nextIdx];
+
+  for (let i = 0; i < COUNT; i++) {
+    const i3 = i * 3;
+    posArray[i3] = lerp(fromShape[i3], toShape[i3], t);
+    posArray[i3 + 1] = lerp(fromShape[i3 + 1], toShape[i3 + 1], t);
+    posArray[i3 + 2] = lerp(fromShape[i3 + 2], toShape[i3 + 2], t);
+
+    const c = lerpColor(fromColor, toColor, t);
+    colArray[i3] = c[0];
+    colArray[i3 + 1] = c[1];
+    colArray[i3 + 2] = c[2];
+  }
+
+  posAttr.needsUpdate = true;
+  colAttr.needsUpdate = true;
+
+  // Update label
+  const shapeIdx = Math.round(progress);
+  if (shapeIdx !== currentShapeIdx && shapeIdx < shapeNames.length) {
+    currentShapeIdx = shapeIdx;
+    label.textContent = shapeNames[shapeIdx];
+    dots.forEach((d, i) => d.classList.toggle('active', i === shapeIdx));
+  }
+}
+
+// ──────────────────────── GSAP ScrollTrigger ────────────────────────
+gsap.registerPlugin(ScrollTrigger);
+
+const totalSections = shapeNames.length - 1; // 5 transitions
+
+ScrollTrigger.create({
+  trigger: '.scroll-spacer',
+  start: 'top top',
+  end: 'bottom bottom',
+  pin: true,
+  scrub: 1.2,
+  onUpdate(self) {
+    const p = self.progress * totalSections;
+    currentProgress = p;
+    updatePoints(p);
+
+    // Camera z distance — pull back in middle, close at ends
+    const camZ = 8 - Math.sin(self.progress * Math.PI) * 3;
+    camera.position.z = camZ;
+
+    // Rotate points slowly
+    points.rotation.y = self.progress * Math.PI * 2;
+    points.rotation.x = Math.sin(self.progress * Math.PI) * 0.3;
+
+    // Light intensity pulse
+    pointLight.intensity = 1.0 + Math.sin(self.progress * Math.PI * 2) * 0.8;
+  }
+});
+
+// ──────────────────────── Render Loop ────────────────────────
+function animate() {
+  requestAnimationFrame(animate);
+  renderer.render(scene, camera);
+}
+animate();
+
+// ──────────────────────── Resize ────────────────────────
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// Init to sphere
+updatePoints(0);
+</script>
+
+</body>
+</html>

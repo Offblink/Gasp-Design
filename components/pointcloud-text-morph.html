@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>点云文字变形</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#000; overflow-x:hidden; font-family:system-ui; }
+canvas { position:fixed; top:0; left:0; }
+.overlay { position:relative; z-index:1; pointer-events:none; }
+.panel { height:100vh; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:12px; }
+.panel h2 { font-size:clamp(2rem,5vw,4rem); font-weight:900; color:#fff; text-shadow:0 0 80px rgba(0,0,0,0.9); }
+.panel p  { font-size:1rem; color:#aaa; max-width:500px; text-align:center; text-shadow:0 0 40px rgba(0,0,0,0.9); }
+.label { position:fixed; top:24px; left:50%; transform:translateX(-50%); z-index:10; font-size:0.85rem; color:#4ade80; font-family:monospace; background:rgba(0,0,0,0.7); padding:6px 16px; border-radius:20px; pointer-events:none; }
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+<div class="label" id="label">球体 · Fibonacci</div>
+
+<div class="overlay">
+  <div class="panel"><h2>点云文字变形</h2><p>2000 点在球体 · "AI" · 扭结 · "动" 间平滑过渡</p></div>
+  <div class="panel"><h2>"AI" 字形</h2><p>Canvas 像素采样 · 2000 点重分布</p></div>
+  <div class="panel"><h2>环形扭结</h2><p>Torus Knot 参数方程采样</p></div>
+  <div class="panel"><h2>"动" 汉字</h2><p>中文字形像素采样 · 更深层次</p></div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.174.0/build/three.module.js" } }
+</script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/ScrollTrigger.min.js"></script>
+
+<script type="module">
+import * as THREE from 'three';
+const { gsap, ScrollTrigger } = window;
+gsap.registerPlugin(ScrollTrigger);
+
+// Scene
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(50, window.innerWidth/window.innerHeight, 0.1, 200);
+camera.position.set(0, 0.5, 8);
+camera.lookAt(0, 0, 0);
+
+// Lights
+scene.add(new THREE.AmbientLight(0x334466, 0.6));
+const l1 = new THREE.PointLight(0x4ade80, 60, 20);
+l1.position.set(4, 3, 5);
+scene.add(l1);
+const l2 = new THREE.PointLight(0xf472b6, 40, 15);
+l2.position.set(-4, -2, 3);
+scene.add(l2);
+
+// Point cloud — 2000 points
+const pointCount = 2000;
+const pcGeo = new THREE.BufferGeometry();
+const pcPositions = new Float32Array(pointCount * 3);
+const pcColors = new Float32Array(pointCount * 3);
+
+// Fibonacci sphere
+function spherePoint(i, total) {
+  const phi = Math.acos(1 - 2 * (i + 0.5) / total);
+  const theta = Math.PI * (1 + Math.sqrt(5)) * i;
+  const r = 1.8;
+  return [r * Math.sin(phi) * Math.cos(theta), r * Math.sin(phi) * Math.sin(theta), r * Math.cos(phi)];
+}
+
+// Canvas text sampling
+function textPoints(text, scale) {
+  const offCanvas = document.createElement('canvas');
+  offCanvas.width = 256; offCanvas.height = 128;
+  const ctx = offCanvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 100px system-ui';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 128, 64);
+  const imgData = ctx.getImageData(0, 0, 256, 128);
+  const pts = [];
+  for (let y=0; y<128; y+=2) {
+    for (let x=0; x<256; x+=2) {
+      if (imgData.data[(y*256+x)*4 + 3] > 128) {
+        pts.push([(x-128)/128*2.5*scale, -(y-64)/128*1.25*scale, (Math.random()-0.5)*0.3]);
+      }
+    }
+  }
+  return pts;
+}
+
+// Torus knot
+function torusPoint(i, total) {
+  const R=1.2, r=0.5;
+  const theta = (i/total)*Math.PI*2;
+  const phi = (i*7.17)%(Math.PI*2);
+  return [(R+r*Math.cos(phi))*Math.cos(theta), r*Math.sin(phi), (R+r*Math.cos(phi))*Math.sin(theta)];
+}
+
+function samplePts(pts, count) {
+  const out = new Float32Array(count*3);
+  const step = Math.max(1, Math.floor(pts.length / count));
+  for (let i=0; i<count; i++) {
+    const j = Math.min((i*step) % pts.length, pts.length-1);
+    out[i*3] = pts[j][0]; out[i*3+1] = pts[j][1]; out[i*3+2] = pts[j][2];
+  }
+  return out;
+}
+
+const aiPts = textPoints('AI', 1.5);
+const dongPts = textPoints('动', 1.8);
+const shapeSphere = new Float32Array(pointCount*3);
+const shapeAI = samplePts(aiPts, pointCount);
+const shapeTorus = new Float32Array(pointCount*3);
+const shapeDong = samplePts(dongPts, pointCount);
+
+for (let i=0; i<pointCount; i++) {
+  const [sx,sy,sz] = spherePoint(i, pointCount);
+  shapeSphere[i*3]=sx; shapeSphere[i*3+1]=sy; shapeSphere[i*3+2]=sz;
+  const [tx,ty,tz] = torusPoint(i, pointCount);
+  shapeTorus[i*3]=tx; shapeTorus[i*3+1]=ty; shapeTorus[i*3+2]=tz;
+}
+
+pcPositions.set(shapeSphere);
+pcGeo.setAttribute('position', new THREE.BufferAttribute(pcPositions, 3));
+
+for (let i=0; i<pointCount; i++) {
+  pcColors[i*3] = 0.3 + Math.random()*0.4;
+  pcColors[i*3+1] = 0.6 + Math.random()*0.3;
+  pcColors[i*3+2] = 0.8 + Math.random()*0.2;
+}
+pcGeo.setAttribute('color', new THREE.BufferAttribute(pcColors, 3));
+
+const pcMat = new THREE.PointsMaterial({ size:0.06, vertexColors:true, blending:THREE.AdditiveBlending, depthWrite:false });
+const pointCloud = new THREE.Points(pcGeo, pcMat);
+scene.add(pointCloud);
+
+// Stars
+const starGeo = new THREE.BufferGeometry();
+const starPos = new Float32Array(400*3);
+for (let i=0; i<400; i++) {
+  starPos[i*3] = (Math.random()-0.5)*30;
+  starPos[i*3+1] = (Math.random()-0.5)*20;
+  starPos[i*3+2] = (Math.random()-0.5)*15 - 3;
+}
+starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ size:0.03, color:0x8888cc, blending:THREE.AdditiveBlending, depthWrite:false })));
+
+// Lerp helper
+const lerpArr = (a, b, t, out) => { for (let i=0; i<a.length; i++) out[i] = a[i] + (b[i]-a[i])*t; };
+
+// Scroll morph
+const label = document.getElementById('label');
+const shapes = [shapeSphere, shapeAI, shapeTorus, shapeDong];
+const labels = ['球体 · Fibonacci', '"AI" 字形', '环形扭结', '"动" 汉字'];
+
+ScrollTrigger.create({
+  trigger: 'body',
+  start: 'top top',
+  end: 'bottom bottom',
+  scrub: true,
+  pin: true,
+  onUpdate(self) {
+    const p = self.progress;
+    const idx = Math.min(Math.floor(p * 4), 3);
+    label.textContent = labels[idx];
+    const seg = (p * 4) % 1;
+    const s0 = shapes[Math.floor(p*4)];
+    const s1 = shapes[Math.min(Math.floor(p*4)+1, 3)];
+    lerpArr(s0, s1, seg, pcPositions);
+    pcGeo.attributes.position.needsUpdate = true;
+    // Subtle camera z
+    camera.position.z = 8 - seg * 1.5;
+  }
+});
+
+// Animate
+function animate() {
+  requestAnimationFrame(animate);
+  camera.lookAt(0, 0, 0);
+  renderer.render(scene, camera);
+}
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  ScrollTrigger.refresh();
+});
+</script>
+</body>
+</html>

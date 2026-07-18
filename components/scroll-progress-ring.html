@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scroll Progress Ring</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #08080c;
+    font-family: system-ui, -apple-system, sans-serif;
+    color: #fff;
+  }
+  .spacer {
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(255,255,255,0.3);
+    font-size: 1rem;
+    letter-spacing: 0.08em;
+  }
+  section {
+    position: relative;
+    height: 200vh;
+  }
+  .sticky-center {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .ring-wrapper {
+    position: relative;
+    width: 220px;
+    height: 220px;
+  }
+  svg {
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+  }
+  .ring-bg {
+    fill: none;
+    stroke: rgba(255,255,255,0.08);
+    stroke-width: 6;
+  }
+  .ring-progress {
+    fill: none;
+    stroke: hsl(120, 80%, 50%);
+    stroke-width: 6;
+    stroke-linecap: round;
+    r: 90;
+    cx: 110;
+    cy: 110;
+    stroke-dasharray: 565.48;
+    stroke-dashoffset: 565.48;
+  }
+  .percent-text {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2.5rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: #fff;
+  }
+</style>
+</head>
+<body>
+
+<div class="spacer">Scroll down to see the progress ring</div>
+
+<section>
+  <div class="sticky-center">
+    <div class="ring-wrapper">
+      <svg viewBox="0 0 220 220">
+        <circle class="ring-bg" cx="110" cy="110" r="90" />
+        <circle class="ring-progress" id="progressRing" cx="110" cy="110" />
+      </svg>
+      <div class="percent-text" id="percentText">0%</div>
+    </div>
+  </div>
+</section>
+
+<div class="spacer">End of section</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.7/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.7/ScrollTrigger.min.js"></script>
+<script>
+  gsap.registerPlugin(ScrollTrigger);
+
+  const progressRing = document.getElementById('progressRing');
+  const percentText = document.getElementById('percentText');
+  const circumference = 2 * Math.PI * 90; // ~565.48
+
+  ScrollTrigger.create({
+    trigger: 'section',
+    start: 'top top',
+    end: 'bottom bottom',
+    scrub: true,
+    onUpdate(self) {
+      const progress = self.progress; // 0 to 1
+      const offset = circumference * (1 - progress);
+      progressRing.style.strokeDashoffset = offset;
+
+      // hue: 120 → 0 (green → red)
+      const hue = 120 * (1 - progress);
+      progressRing.style.stroke = `hsl(${hue}, 80%, 50%)`;
+
+      percentText.textContent = Math.round(progress * 100) + '%';
+    }
+  });
+</script>
+</body>
+</html>

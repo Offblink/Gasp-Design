@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>光带尾迹</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#000; overflow-x:hidden; font-family:system-ui; }
+canvas { position:fixed; top:0; left:0; }
+.overlay { position:relative; z-index:1; pointer-events:none; }
+.panel { height:100vh; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:12px; }
+.panel h2 { font-size:clamp(2rem,5vw,4rem); font-weight:900; color:#fff; text-shadow:0 0 80px rgba(0,0,0,0.9); }
+.panel p  { font-size:1rem; color:#aaa; max-width:500px; text-align:center; text-shadow:0 0 40px rgba(0,0,0,0.9); }
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<div class="overlay">
+  <div class="panel"><h2>光带尾迹</h2><p>TubeGeometry 沿闭合 CatmullRom 曲线 · 12 轨道小球</p></div>
+  <div class="panel"><h2>呼吸脉冲</h2><p>Tube 自发光强度呼吸 · 小球偏移脉冲</p></div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.174.0/build/three.module.js" } }
+</script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/ScrollTrigger.min.js"></script>
+
+<script type="module">
+import * as THREE from 'three';
+const { gsap, ScrollTrigger } = window;
+gsap.registerPlugin(ScrollTrigger);
+
+// Scene
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(50, window.innerWidth/window.innerHeight, 0.1, 200);
+camera.position.set(0, 0.5, 8);
+camera.lookAt(0, 0, 0);
+
+// Lights
+scene.add(new THREE.AmbientLight(0x222244, 0.6));
+const l1 = new THREE.PointLight(0x60a5fa, 60, 20);
+l1.position.set(4, 3, 5);
+scene.add(l1);
+const l2 = new THREE.PointLight(0x60a5fa, 30, 15);
+l2.position.set(-4, -2, 3);
+scene.add(l2);
+
+// Closed CatmullRom curve
+const curve = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(-3, 1, -1), new THREE.Vector3(-1, 2, 1),
+  new THREE.Vector3(1, -0.5, 2), new THREE.Vector3(3, 0.5, -1),
+  new THREE.Vector3(2, -1.5, 0), new THREE.Vector3(-2, -0.5, -2),
+  new THREE.Vector3(-3, 1, -1)
+]);
+
+// Tube
+const tubeGeo = new THREE.TubeGeometry(curve, 200, 0.08, 16, true);
+const tubeMat = new THREE.MeshStandardMaterial({ color:0x60a5fa, metalness:0.8, roughness:0.2, emissive:0x1a2a4a, emissiveIntensity:1 });
+const tube = new THREE.Mesh(tubeGeo, tubeMat);
+scene.add(tube);
+
+// Trail orbs
+const trailOrbs = [];
+for (let i=0; i<12; i++) {
+  const orb = new THREE.Mesh(
+    new THREE.SphereGeometry(0.08, 8, 8),
+    new THREE.MeshStandardMaterial({ color:0x60a5fa, emissive:0x60a5fa, emissiveIntensity:1, roughness:0.1 })
+  );
+  scene.add(orb);
+  trailOrbs.push(orb);
+}
+
+// Stars
+const starGeo = new THREE.BufferGeometry();
+const starPos = new Float32Array(400*3);
+for (let i=0; i<400; i++) {
+  starPos[i*3] = (Math.random()-0.5)*30;
+  starPos[i*3+1] = (Math.random()-0.5)*20;
+  starPos[i*3+2] = (Math.random()-0.5)*15 - 3;
+}
+starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ size:0.03, color:0x8888cc, blending:THREE.AdditiveBlending, depthWrite:false })));
+
+// Position orbs along curve
+const orbDefaults = [];
+for (let i=0; i<12; i++) {
+  const t = i / 11;
+  const pt = curve.getPoint(t);
+  orbDefaults.push(pt.clone());
+  trailOrbs[i].position.copy(pt);
+}
+
+// Scroll timeline
+const tl = gsap.timeline({
+  scrollTrigger: {
+    trigger: 'body',
+    start: 'top top',
+    end: 'bottom bottom',
+    scrub: true,
+    pin: true,
+  }
+});
+
+// Tube rotation
+tl.to(tube.rotation, { y:Math.PI*3, duration:1, ease:'none' }, 0);
+
+// Emissive pulsing
+tl.to(tubeMat, { emissiveIntensity:3, duration:0.1 }, 0.1);
+tl.to(tubeMat, { emissiveIntensity:0.4, duration:0.1 }, 0.4);
+tl.to(tubeMat, { emissiveIntensity:1.5, duration:0.1 }, 0.7);
+
+// Orb pulses
+trailOrbs.forEach((orb, i) => {
+  const def = orbDefaults[i];
+  const tStart = 0.05 + i * 0.07;
+  tl.to(orb.position, { x:def.x+gsap.utils.random(-2,2), y:def.y+gsap.utils.random(-1,1), z:def.z+gsap.utils.random(-1,1), duration:0.04 }, tStart);
+  tl.to(orb.position, { x:def.x, y:def.y, z:def.z, duration:0.04 }, tStart+0.06);
+});
+
+// Camera subtle movement
+tl.to(camera.position, { z:6, duration:0.15 }, 0.3);
+tl.to(camera.position, { z:8, duration:0.15 }, 0.6);
+
+// Animate
+function animate() {
+  requestAnimationFrame(animate);
+  camera.lookAt(0, 0, 0);
+  renderer.render(scene, camera);
+}
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  ScrollTrigger.refresh();
+});
+</script>
+</body>
+</html>

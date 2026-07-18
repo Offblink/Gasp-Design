@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GSAP 全新方向</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#06060a; color:#e0e0e0; font-family:system-ui; overflow-x:hidden; }
+
+section { padding:120px 24px; }
+section h2 { font-size:clamp(1.6rem,3.5vw,2.5rem); margin-bottom:8px; }
+section .sub { color:#666; margin-bottom:48px; }
+
+
+
+/* ═══════════ Infinite Smooth Marquee ═══════════ */
+.marquee-wrap { width:100%; overflow:hidden; padding:40px 0; }
+.marquee-track { display:flex; gap:40px; width:max-content; }
+.marquee-item { flex-shrink:0; padding:20px 48px; border-radius:12px;
+  background:#111118; border:1px solid #1e1e2e; font-size:1.3rem; font-weight:700;
+  white-space:nowrap; }
+.marquee-wrap:nth-child(2) .marquee-item { background:#0a0a18; border-color:#2a1a3e; }
+.marquee-wrap:nth-child(3) .marquee-item { background:#0a180a; border-color:#1a3e1a; }
+
+</style>
+</head>
+<body>
+
+
+
+<!-- ═══════════ Infinite Marquee ═══════════ -->
+<section>
+  <h2 style="text-align:center;color:#fbbf24">Infinite Smooth Marquee</h2>
+  <p class="sub" style="text-align:center">无缝循环 + 悬停暂停，三轨不同速度</p>
+  <div class="marquee-wrap"><div class="marquee-track" id="track1">
+    <span class="marquee-item">HTML5</span><span class="marquee-item">CSS3</span>
+    <span class="marquee-item">JavaScript</span><span class="marquee-item">TypeScript</span>
+    <span class="marquee-item">React</span><span class="marquee-item">Vue</span>
+    <span class="marquee-item">Svelte</span><span class="marquee-item">Next.js</span>
+    <span class="marquee-item">Nuxt</span><span class="marquee-item">Astro</span>
+  </div></div>
+  <div class="marquee-wrap"><div class="marquee-track" id="track2">
+    <span class="marquee-item">GSAP</span><span class="marquee-item">Framer Motion</span>
+    <span class="marquee-item">Three.js</span><span class="marquee-item">D3</span>
+    <span class="marquee-item">WebGL</span><span class="marquee-item">Canvas</span>
+    <span class="marquee-item">SVG</span><span class="marquee-item">Web Animations</span>
+    <span class="marquee-item">Lottie</span><span class="marquee-item">Rive</span>
+  </div></div>
+  <div class="marquee-wrap"><div class="marquee-track" id="track3">
+    <span class="marquee-item">Node.js</span><span class="marquee-item">Deno</span>
+    <span class="marquee-item">Bun</span><span class="marquee-item">Python</span>
+    <span class="marquee-item">Rust</span><span class="marquee-item">Go</span>
+    <span class="marquee-item">Zig</span><span class="marquee-item">Swift</span>
+    <span class="marquee-item">Kotlin</span><span class="marquee-item">Elixir</span>
+  </div></div>
+</section>
+
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
+<script>
+const { gsap } = window;
+
+
+
+// ═══════════════════════════════════════════
+// Infinite Marquee — 无缝循环
+// ═══════════════════════════════════════════
+function createMarquee(trackId, speed, direction) {
+  const track = document.getElementById(trackId);
+  const items = [...track.children];
+
+  // 克隆一份实现无缝
+  items.forEach(item => {
+    const clone = item.cloneNode(true);
+    track.appendChild(clone);
+  });
+
+  const totalWidth = track.scrollWidth / 2; // 原始内容宽度
+
+  const tl = gsap.to(track, {
+    x: direction === 'left' ? -totalWidth : totalWidth,
+    duration: speed,
+    repeat: -1,
+    ease: 'none'
+  });
+
+  // hover 暂停
+  track.parentElement.addEventListener('mouseenter', () => tl.pause());
+  track.parentElement.addEventListener('mouseleave', () => tl.play());
+}
+
+createMarquee('track1', 25, 'left');
+createMarquee('track2', 20, 'right');
+createMarquee('track3', 30, 'left');
+
+</script>
+</body>
+</html>

@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scroll Canvas Sequence</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #050508;
+    color: #fff;
+    font-family: "Helvetica Neue", sans-serif;
+  }
+  .scroll-section {
+    height: 300vh;
+    position: relative;
+  }
+  .sticky-container {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .canvas-wrapper {
+    width: min(600px, 90vw);
+    aspect-ratio: 16 / 9;
+    position: relative;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 0 80px rgba(100, 100, 255, 0.08);
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .frame-overlay {
+    position: absolute;
+    bottom: 16px;
+    right: 20px;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 2px;
+    color: rgba(255,255,255,0.5);
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+
+<div class="scroll-section" id="scrollSection">
+  <div class="sticky-container">
+    <div class="canvas-wrapper">
+      <canvas id="mainCanvas" width="1920" height="1080"></canvas>
+      <div class="frame-overlay" id="frameCounter">00 / 60</div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.7/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.7/ScrollTrigger.min.js"></script>
+<script>
+gsap.registerPlugin(ScrollTrigger);
+
+const canvas = document.getElementById('mainCanvas');
+const ctx = canvas.getContext('2d');
+const counter = document.getElementById('frameCounter');
+
+const W = canvas.width;
+const H = canvas.height;
+const TOTAL_FRAMES = 60;
+
+function drawFrame(progress) {
+  const frame = Math.round(progress * TOTAL_FRAMES);
+
+  // Gradient background
+  const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+  const hue = 220 + progress * 80;
+  bgGrad.addColorStop(0, `hsl(${hue}, 10%, 6%)`);
+  bgGrad.addColorStop(0.5, `hsl(${hue + 20}, 15%, 4%)`);
+  bgGrad.addColorStop(1, `hsl(${hue - 10}, 8%, 3%)`);
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Animated circles
+  for (let i = 0; i < 12; i++) {
+    const baseX = W * (0.1 + i * 0.08);
+    const baseY = H * (0.3 + Math.sin(i * 1.7) * 0.4);
+    const radius = 30 + Math.sin(i * 2.1 + progress * Math.PI * 2) * 20 + progress * 80;
+    const x = baseX + Math.cos(progress * Math.PI * 2 + i) * (80 + progress * 160);
+    const y = baseY + Math.sin(progress * Math.PI * 3 + i * 0.7) * (40 + progress * 100);
+
+    ctx.beginPath();
+    ctx.arc(x, y, Math.max(radius, 4), 0, Math.PI * 2);
+    const alpha = 0.04 + progress * 0.15;
+    const circleHue = (hue + i * 25) % 360;
+    ctx.fillStyle = `hsla(${circleHue}, 70%, 60%, ${alpha})`;
+    ctx.fill();
+
+    // Connecting lines
+    if (i > 0) {
+      const px = W * (0.1 + (i - 1) * 0.08) + Math.cos(progress * Math.PI * 2 + (i - 1)) * (80 + progress * 160);
+      const py = H * (0.3 + Math.sin((i - 1) * 1.7) * 0.4) + Math.sin(progress * Math.PI * 3 + (i - 1) * 0.7) * (40 + progress * 100);
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(x, y);
+      ctx.strokeStyle = `hsla(${circleHue}, 50%, 50%, ${0.03 + progress * 0.08})`;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+
+  // Frame number overlay on canvas
+  ctx.fillStyle = 'rgba(255,255,255,0.15)';
+  ctx.font = 'bold 36px "Helvetica Neue", sans-serif';
+  ctx.textAlign = 'right';
+  ctx.fillText(String(frame).padStart(2, '0'), W - 60, H - 50);
+
+  counter.textContent = `${String(frame).padStart(2, '0')} / ${TOTAL_FRAMES}`;
+}
+
+// Initial draw
+drawFrame(0);
+
+// ScrollTrigger scrub
+ScrollTrigger.create({
+  trigger: "#scrollSection",
+  start: "top top",
+  end: "bottom bottom",
+  scrub: true,
+  onUpdate(self) {
+    drawFrame(self.progress);
+  }
+});
+</script>
+</body>
+</html>

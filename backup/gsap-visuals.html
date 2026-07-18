@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GSAP 视觉组件</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#050508; color:#e8e8e8; font-family:system-ui; overflow-x:hidden; }
+
+section { padding:120px 24px; }
+section h2 { font-size:clamp(1.8rem,4vw,2.8rem); margin-bottom:8px; }
+section .sub { color:#666; margin-bottom:56px; }
+.container { max-width:900px; margin:0 auto; }
+
+/* ── 1. Mouse Spotlight ── */
+.spotlight-section { height:100vh; display:flex; align-items:center; justify-content:center;
+  position:relative; overflow:hidden; background:#0a0a10; }
+.spotlight-content { text-align:center; position:relative; z-index:1; }
+.spotlight-content h1 { font-size:clamp(2.5rem,6vw,5rem); font-weight:900; }
+.spotlight-content p { font-size:1.2rem; color:#888; margin-top:16px; }
+.spotlight-mask { position:fixed; inset:0; pointer-events:none; z-index:0;
+  background:radial-gradient(circle 180px at 50% 50%,
+  transparent 0%, rgba(5,5,8,0.85) 60%, rgba(5,5,8,1) 100%); }
+
+/* ── 2. Liquid Button ── */
+.btn-row { display:flex; gap:20px; justify-content:center; flex-wrap:wrap; }
+.liquid-btn { position:relative; padding:16px 40px; border:none; border-radius:12px;
+  font-size:1.1rem; font-weight:700; cursor:pointer; overflow:visible;
+  color:#fff; filter:url(#liquid); background:linear-gradient(135deg,#6366f1,#8b5cf6);
+  transition:filter 0.4s; }
+.liquid-btn::before { content:''; position:absolute; inset:-4px; border-radius:16px;
+  background:inherit; z-index:-1; opacity:0; transition:opacity 0.3s; }
+.liquid-btn:hover { filter:url(#liquid-hover); }
+.liquid-btn:nth-child(2){ background:linear-gradient(135deg,#ec4899,#f472b6); }
+.liquid-btn:nth-child(3){ background:linear-gradient(135deg,#14b8a6,#10b981); }
+
+/* ── 3. Scroll Word Highlight ── */
+.highlight-text { font-size:clamp(1.3rem,2.5vw,1.7rem); line-height:2.2; max-width:700px; margin:0 auto; }
+.highlight-text .word { display:inline-block; padding:2px 4px; margin:0 1px; border-radius:4px;
+  background:linear-gradient(to right, #4ade80 0%, #4ade80 0%) no-repeat 0 100%;
+  background-size:0% 3px; transition:background-size 0.4s, color 0.4s; }
+.highlight-text .word.active { background-size:100% 100%; color:#050508; }
+
+/* ── 4. Shimmer Cards ── */
+.shimmer-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:20px; }
+.shimmer-card { background:#111118; border-radius:16px; padding:32px; position:relative;
+  overflow:hidden; border:1px solid #1e1e2e; }
+.shimmer-card::before { content:''; position:absolute; top:0; left:-100%; width:60%; height:100%;
+  background:linear-gradient(90deg, transparent, rgba(255,255,255,0.04), transparent);
+  transform:skewX(-15deg); }
+.shimmer-card h3 { font-size:1.2rem; margin-bottom:8px; }
+.shimmer-card p { color:#888; font-size:0.9rem; line-height:1.6; }
+.shimmer-card .icon { font-size:2rem; margin-bottom:12px; display:block; }
+
+/* ── 5. Elastic Wave ── */
+.wave-row { display:flex; gap:8px; justify-content:center; align-items:flex-end; height:200px; }
+.wave-bar { width:24px; border-radius:12px 12px 0 0;
+  background:linear-gradient(180deg,#4ade80,#22c55e); }
+</style>
+</head>
+<body>
+
+<!-- ═══════ 1. Mouse Spotlight ═══════ -->
+<section class="spotlight-section" id="spotSec">
+  <div class="spotlight-content">
+    <h1 style="color:#fff">移动鼠标试试</h1>
+    <p>光源随光标追踪，照亮黑暗中的内容</p>
+  </div>
+  <div class="spotlight-mask" id="spotMask"></div>
+</section>
+
+<!-- ═══════ 2. Liquid Button ═══════ -->
+<section>
+  <div class="container" style="text-align:center">
+    <h2 style="color:#8b5cf6">Liquid · 液态按钮</h2>
+    <p class="sub">SVG 滤镜模拟粘性形变，hover 时气泡膨胀</p>
+  </div>
+  <svg style="position:absolute;width:0;height:0">
+    <defs>
+      <filter id="liquid">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="0" result="blur"/>
+        <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -8" result="goo"/>
+      </filter>
+      <filter id="liquid-hover">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="5" result="blur"/>
+        <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9" result="goo"/>
+      </filter>
+    </defs>
+  </svg>
+  <div class="btn-row">
+    <button class="liquid-btn">Hover Me</button>
+    <button class="liquid-btn">液态形变</button>
+    <button class="liquid-btn">Gooey</button>
+  </div>
+</section>
+
+<!-- ═══════ 3. Scroll Word Highlight ═══════ -->
+<section>
+  <div class="container">
+    <h2 style="color:#4ade80">逐词高亮 · 滚动触发</h2>
+    <p class="sub">每个词在滚入视口时依次点亮，形成阅读引导线</p>
+    <div class="highlight-text" id="hlText"></div>
+  </div>
+</section>
+
+<!-- ═══════ 4. Shimmer Cards ═══════ -->
+<section>
+  <div class="container">
+    <h2 style="color:#fbbf24">Shimmer · 流光卡片</h2>
+    <p class="sub">伪元素光泽扫过，交错触发，模拟骨架屏完成态</p>
+  </div>
+  <div class="shimmer-grid" id="shimmerGrid" style="max-width:900px; margin:0 auto;">
+    <div class="shimmer-card"><span class="icon">🚀</span><h3>极速构建</h3><p>开箱即用的模板，十分钟搭建完整页面。</p></div>
+    <div class="shimmer-card"><span class="icon">🎨</span><h3>精美设计</h3><p>每一个像素都经过精心调校。</p></div>
+    <div class="shimmer-card"><span class="icon">⚡</span><h3>性能优先</h3><p>Lighthouse 满分，Core Web Vitals 全绿。</p></div>
+  </div>
+</section>
+
+<!-- ═══════ 5. Elastic Wave ═══════ -->
+<section>
+  <div class="container" style="text-align:center">
+    <h2 style="color:#22c55e">Elastic Wave · 弹性音波</h2>
+    <p class="sub">hover 触发弹性柱状图，松手回弹衰减</p>
+  </div>
+  <div class="wave-row" id="waveRow"></div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/ScrollTrigger.min.js"></script>
+<script>
+const { gsap, ScrollTrigger } = window;
+gsap.registerPlugin(ScrollTrigger);
+
+// ═══════════════════════════════════════════
+// 1. Mouse Spotlight
+// ═══════════════════════════════════════════
+const mask = document.getElementById('spotMask');
+document.addEventListener('mousemove', e => {
+  gsap.to(mask, {
+    '--x': e.clientX + 'px',
+    '--y': e.clientY + 'px',
+    duration: 0.15,
+    overwrite: 'auto',
+    onUpdate() {
+      mask.style.background = `radial-gradient(circle 200px at ${e.clientX}px ${e.clientY}px, transparent 0%, rgba(5,5,8,0.85) 60%, rgba(5,5,8,1) 100%)`;
+    }
+  });
+});
+
+// ═══════════════════════════════════════════
+// 2. Liquid Button — bubble dots on hover
+// ═══════════════════════════════════════════
+document.querySelectorAll('.liquid-btn').forEach(btn => {
+  btn.addEventListener('mouseenter', () => {
+    // 生成气泡粒子
+    for (let i = 0; i < 6; i++) {
+      const dot = document.createElement('span');
+      dot.style.cssText = `position:absolute;width:8px;height:8px;background:#fff;border-radius:50%;
+        left:${gsap.utils.random(20,80)}%;top:${gsap.utils.random(20,80)}%;pointer-events:none;z-index:-1;`;
+      btn.appendChild(dot);
+      gsap.to(dot, {
+        x: gsap.utils.random(-30, 30),
+        y: gsap.utils.random(-40, -10),
+        scale: 0,
+        opacity: 0,
+        duration: gsap.utils.random(0.4, 0.8),
+        ease: 'power2.out',
+        onComplete: () => dot.remove()
+      });
+    }
+  });
+});
+
+// ═══════════════════════════════════════════
+// 3. Scroll Word Highlight
+// ═══════════════════════════════════════════
+const hlText = document.getElementById('hlText');
+const paragraph = '每一个 优秀的 动效 背后 都是 对 时间 空间 和 节奏 的 精准 把控 滚动 触发 逐词 高亮 让 阅读 变得 更有 层次 感';
+const words = paragraph.split(/\s+/);
+words.forEach(w => {
+  const span = document.createElement('span');
+  span.className = 'word';
+  span.textContent = w;
+  hlText.appendChild(span);
+});
+
+const wordSpans = document.querySelectorAll('.highlight-text .word');
+wordSpans.forEach((word, i) => {
+  ScrollTrigger.create({
+    trigger: word,
+    start: 'top 85%',
+    onEnter: () => word.classList.add('active'),
+    onLeaveBack: () => word.classList.remove('active')
+  });
+});
+
+// ═══════════════════════════════════════════
+// 4. Shimmer Cards — staggered glow sweep
+// ═══════════════════════════════════════════
+const shimmerCards = document.querySelectorAll('.shimmer-card');
+shimmerCards.forEach((card, i) => {
+  ScrollTrigger.create({
+    trigger: card,
+    start: 'top 85%',
+    onEnter() {
+      gsap.to(card.querySelector('::before'), { left:'120%', duration:0.8, delay: i*0.2, ease:'power2.inOut' });
+      // CSS pseudo-elements can't be directly animated via GSAP, use keyframes fallback
+      card.style.setProperty('--sweep', '1');
+    }
+  });
+});
+
+// Actually animate via CSS animation trigger
+const sheet = document.createElement('style');
+sheet.textContent = `
+  .shimmer-card { --sweep:0; }
+  .shimmer-card.sweep::before {
+    animation: shimmerSweep 0.8s ease-out forwards;
+  }
+  @keyframes shimmerSweep {
+    from { left:-100%; }
+    to { left:120%; }
+  }
+`;
+document.head.appendChild(sheet);
+
+shimmerCards.forEach((card, i) => {
+  ScrollTrigger.create({
+    trigger: card,
+    start: 'top 85%',
+    onEnter() {
+      setTimeout(() => { card.classList.add('sweep'); }, i * 200);
+    }
+  });
+});
+
+// ═══════════════════════════════════════════
+// 5. Elastic Wave Bars
+// ═══════════════════════════════════════════
+const waveRow = document.getElementById('waveRow');
+const barCount = 20;
+for (let i = 0; i < barCount; i++) {
+  const bar = document.createElement('div');
+  bar.className = 'wave-bar';
+  const h = gsap.utils.random(30, 160);
+  bar.style.height = h + 'px';
+  waveRow.appendChild(bar);
+}
+
+const bars = document.querySelectorAll('.wave-bar');
+waveRow.addEventListener('mouseenter', () => {
+  bars.forEach((bar, i) => {
+    const targetH = gsap.utils.random(40, 180);
+    gsap.to(bar, {
+      height: targetH,
+      duration: 0.5,
+      delay: i * 0.03,
+      ease: 'elastic.out(1,0.5)',
+      overwrite: 'auto'
+    });
+  });
+});
+
+waveRow.addEventListener('mouseleave', () => {
+  bars.forEach((bar, i) => {
+    const baseH = gsap.utils.random(30, 160);
+    gsap.to(bar, {
+      height: baseH,
+      duration: 0.8,
+      delay: i * 0.02,
+      ease: 'elastic.out(1,0.4)',
+      overwrite: 'auto'
+    });
+  });
+});
+
+// ═══════════════════════════════════════════
+window.addEventListener('resize', () => ScrollTrigger.refresh());
+</script>
+</body>
+</html>

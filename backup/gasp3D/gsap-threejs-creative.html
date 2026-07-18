@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GSAP × Three.js 创意合集</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#000; color:#fff; font-family:system-ui; overflow-x:hidden; }
+
+canvas { position:fixed; top:0; left:0; z-index:0; }
+
+.overlay { position:relative; z-index:1; pointer-events:none; }
+.panel { height:100vh; display:flex; align-items:center; justify-content:center;
+  flex-direction:column; gap:12px; }
+.panel h2 { font-size:clamp(2rem,5vw,4rem); font-weight:900;
+  text-shadow:0 0 80px rgba(0,0,0,0.9); }
+.panel p  { font-size:1rem; color:#aaa; max-width:500px; text-align:center;
+  text-shadow:0 0 40px rgba(0,0,0,0.9); }
+
+.top-label { position:fixed; top:24px; left:50%; transform:translateX(-50%);
+  z-index:10; font-size:0.85rem; color:#4ade80; font-family:monospace;
+  background:rgba(0,0,0,0.7); padding:6px 16px; border-radius:20px; pointer-events:none; }
+
+.scroll-container { height:500vh; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div class="top-label" id="label">顶点形变</div>
+
+<div class="overlay">
+  <div class="panel" style="margin-top:0"><h2>GSAP × Three.js</h2><p>滚动探索 5 个创意技术</p></div>
+  <div class="panel"><h2>顶点形变</h2><p>BufferGeometry 顶点坐标在球体·环结·立方体间平滑过渡</p></div>
+  <div class="panel"><h2>着色器扭曲</h2><p>自定义 vertex shader 的 noise 强度由滚动驱动</p></div>
+  <div class="panel"><h2>3D 拆解</h2><p>零件按 stagger 序列散开·聚合</p></div>
+  <div class="panel"><h2>虚拟画廊</h2><p>相机沿贝塞尔曲线飞行，路过展品时触发聚焦</p></div>
+  <div class="panel"><h2>日夜循环</h2><p>环境光色温·方向光角度·天空颜色同步变换</p></div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.174.0/build/three.module.js" } }
+</script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/ScrollTrigger.min.js"></script>
+
+<script type="module">
+import * as THREE from 'three';
+const { gsap, ScrollTrigger } = window;
+gsap.registerPlugin(ScrollTrigger);
+
+// ═══════════════ 场景初始化 ═══════════════
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(55, window.innerWidth/window.innerHeight, 0.1, 200);
+camera.position.set(0, 1, 10);
+camera.lookAt(0, 0, 0);
+
+// ── 灯光 ──
+const ambient = new THREE.AmbientLight(0x334466, 0.8);
+scene.add(ambient);
+const sun = new THREE.DirectionalLight(0xffeedd, 3);
+sun.position.set(5, 8, 3);
+sun.castShadow = true;
+sun.shadow.mapSize.set(512, 512);
+scene.add(sun);
+const point1 = new THREE.PointLight(0x4ade80, 40, 15);
+point1.position.set(3, 2, 4);
+scene.add(point1);
+const point2 = new THREE.PointLight(0xf472b6, 30, 12);
+point2.position.set(-3, -1, 3);
+scene.add(point2);
+
+// ── 粒子背景 ──
+const starGeo = new THREE.BufferGeometry();
+const starCount = 600;
+const starPos = new Float32Array(starCount*3);
+for (let i=0; i<starCount; i++) {
+  starPos[i*3] = (Math.random()-0.5)*40;
+  starPos[i*3+1] = (Math.random()-0.5)*25;
+  starPos[i*3+2] = (Math.random()-0.5)*20 - 5;
+}
+starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+const starMat = new THREE.PointsMaterial({ size:0.04, color:0x8888cc, blending:THREE.AdditiveBlending, depthWrite:false });
+const stars = new THREE.Points(starGeo, starMat);
+scene.add(stars);
+
+// ═══════════════ 1. 顶点形变：球体 ↔ 环结 ↔ 立方体 ═══════════════
+const morphGeo = new THREE.IcosahedronGeometry(1.2, 4);
+const morphMat = new THREE.MeshStandardMaterial({ color:0x4ade80, metalness:0.4, roughness:0.3, emissive:0x1a3a1a, emissiveIntensity:0.3, wireframe:false });
+const morphMesh = new THREE.Mesh(morphGeo, morphMat);
+morphMesh.position.set(0, 0.5, 0);
+morphMesh.castShadow = true;
+scene.add(morphMesh);
+
+// 预计算三个形态的顶点
+function computeShape(type) {
+  const geo = new THREE.IcosahedronGeometry(1.2, 4);
+  const pos = geo.attributes.position.array.slice();
+  geo.dispose();
+
+  if (type === 'torus') {
+    // 把每个顶点映射到环结曲线
+    for (let i=0; i<pos.length/3; i++) {
+      const idx = i*3;
+      const x = pos[idx], y = pos[idx+1], z = pos[idx+2];
+      const len = Math.sqrt(x*x + y*y + z*z);
+      const nx = x/len, ny = y/len, nz = z/len;
+      const theta = Math.atan2(nz, nx);
+      const phi = Math.asin(ny);
+      // 环结参数方程
+      const R = 0.8, r = 0.35, p = 2, q = 3;
+      const angle = theta * p + phi * q;
+      pos[idx] = (R + r*Math.cos(angle)) * Math.cos(theta);
+      pos[idx+1] = r * Math.sin(angle);
+      pos[idx+2] = (R + r*Math.cos(angle)) * Math.sin(theta);
+    }
+  } else if (type === 'box') {
+    // 球面法向投影到立方体表面
+    for (let i=0; i<pos.length/3; i++) {
+      const idx = i*3;
+      const x = pos[idx], y = pos[idx+1], z = pos[idx+2];
+      const len = Math.sqrt(x*x + y*y + z*z);
+      const nx = Math.abs(x/len), ny = Math.abs(y/len), nz = Math.abs(z/len);
+      const scale = 0.9 / Math.max(nx, ny, nz);
+      pos[idx] = x/len * scale;
+      pos[idx+1] = y/len * scale;
+      pos[idx+2] = z/len * scale;
+    }
+  }
+  return pos;
+}
+
+const sphereVerts = computeShape('sphere');
+const torusVerts = computeShape('torus');
+const boxVerts   = computeShape('box');
+const working = new Float32Array(sphereVerts.length);
+
+function lerpVerts(a, b, t) {
+  for (let i=0; i<a.length; i++) working[i] = a[i] + (b[i]-a[i]) * t;
+  return working;
+}
+
+// ═══════════════ 2. 着色器扭曲 ═══════════════
+const shaderGeo = new THREE.SphereGeometry(1.4, 64, 64);
+const shaderMat = new THREE.ShaderMaterial({
+  uniforms: {
+    uNoise: { value:0 },
+    uColor1: { value:new THREE.Color(0x4ade80) },
+    uColor2: { value:new THREE.Color(0xf472b6) },
+    uTime: { value:0 }
+  },
+  vertexShader: /*glsl*/`
+    varying vec3 vPos; varying vec3 vNormal; varying float vDistort;
+    uniform float uNoise; uniform float uTime;
+    // 简单 3D noise
+    float hash(vec3 p) { return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453); }
+    float noise(vec3 p) {
+      vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+      return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
+                 mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);
+    }
+    void main() {
+      vec3 p = position;
+      float n = noise(p*2.5 + uTime*0.3);
+      float d = n * uNoise;
+      vec3 newPos = p + normal * d * 0.6;
+      vPos = newPos; vNormal = normalMatrix * normal; vDistort = d;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(newPos, 1.0);
+    }
+  `,
+  fragmentShader: /*glsl*/`
+    varying vec3 vPos; varying vec3 vNormal; varying float vDistort;
+    uniform vec3 uColor1; uniform vec3 uColor2;
+    void main() {
+      float f = abs(vDistort) * 2.0;
+      vec3 col = mix(uColor1, uColor2, f);
+      float light = max(0.3, dot(normalize(vNormal), vec3(0.5,0.8,0.3)));
+      gl_FragColor = vec4(col*light, 1.0);
+    }
+  `,
+  wireframe:false
+});
+const shaderMesh = new THREE.Mesh(shaderGeo, shaderMat);
+shaderMesh.position.set(0, 0.5, 0);
+shaderMesh.visible = true;
+scene.add(shaderMesh);
+
+// ═══════════════ 3. 3D 拆解（7 个零件） ═══════════════
+const parts = [];
+const partGeos = [
+  new THREE.TorusGeometry(0.5, 0.15, 16, 32),
+  new THREE.BoxGeometry(0.7, 0.7, 0.7),
+  new THREE.ConeGeometry(0.4, 1.0, 16),
+  new THREE.SphereGeometry(0.35, 16, 16),
+  new THREE.CylinderGeometry(0.25, 0.25, 0.9, 16),
+  new THREE.OctahedronGeometry(0.4),
+  new THREE.TorusKnotGeometry(0.3, 0.08, 64, 16),
+];
+const partColors = [0x4ade80,0xf472b6,0x60a5fa,0xfbbf24,0xa78bfa,0xfb923c,0xec4899];
+const scatterTargets = [
+  { x:2, y:1.5, z:1 },{ x:-2, y:1, z:-1 },{ x:1.5, y:-1, z:1.5 },
+  { x:-1.5, y:-1.5, z:-1 },{ x:0, y:2, z:-1.5 },{ x:2.5, y:0, z:-1.5 },
+  { x:-2.5, y:0.5, z:1.5 }
+];
+
+for (let i=0; i<7; i++) {
+  const mat = new THREE.MeshStandardMaterial({ color:partColors[i], metalness:0.6, roughness:0.2, emissive:partColors[i], emissiveIntensity:0.2 });
+  const mesh = new THREE.Mesh(partGeos[i], mat);
+  mesh.castShadow = true;
+  mesh.visible = true;
+  scene.add(mesh);
+  parts.push({ mesh, scatter:scatterTargets[i] });
+}
+
+// ═══════════════ 4. 虚拟画廊 ═══════════════
+const exhibits = [];
+for (let i=0; i<5; i++) {
+  const geo = [new THREE.IcosahedronGeometry(0.5,2), new THREE.TorusKnotGeometry(0.4,0.12,64,16),
+               new THREE.OctahedronGeometry(0.5), new THREE.BoxGeometry(0.7,0.7,0.7),
+               new THREE.ConeGeometry(0.45,0.9,32)][i];
+  const mat = new THREE.MeshStandardMaterial({ color:[0x4ade80,0xf472b6,0x60a5fa,0xfbbf24,0xa78bfa][i],
+    metalness:0.5, roughness:0.3, emissive:[0x4ade80,0xf472b6,0x60a5fa,0xfbbf24,0xa78bfa][i], emissiveIntensity:0.1 });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set((i-2)*3, 0, -3);
+  mesh.castShadow = true;
+  mesh.visible = true;
+  mesh.userData = { baseScale:1 };
+  scene.add(mesh);
+  exhibits.push(mesh);
+}
+
+// ═══════════════ 5. 日夜天空球 ═══════════════
+const skyGeo = new THREE.SphereGeometry(50, 32, 32);
+const skyMat = new THREE.ShaderMaterial({
+  uniforms: { uProgress: { value:0 } },
+  vertexShader: `varying vec3 vWorldPos; void main() { vec4 wp = modelMatrix*vec4(position,1.0); vWorldPos=wp.xyz; gl_Position=projectionMatrix*viewMatrix*wp; }`,
+  fragmentShader: `varying vec3 vWorldPos; uniform float uProgress;
+    void main() {
+      float h = normalize(vWorldPos).y;
+      vec3 day = mix(vec3(0.3,0.5,0.9), vec3(0.7,0.8,1.0), max(0.0,h));
+      vec3 night = mix(vec3(0.02,0.02,0.08), vec3(0.05,0.03,0.15), max(0.0,h));
+      vec3 col = mix(day, night, uProgress);
+      // 地平线光晕
+      float horizon = smoothstep(0.0, 0.05, abs(h));
+      col += vec3(0.3,0.2,0.05)*horizon*(1.0-uProgress)*0.3;
+      gl_FragColor = vec4(col, 1.0);
+    }`,
+  side: THREE.BackSide, depthWrite:false
+});
+const sky = new THREE.Mesh(skyGeo, skyMat);
+sky.renderOrder = -1;
+scene.add(sky);
+
+// ═══════════════ Master Timeline ═══════════════
+const label = document.getElementById('label');
+const totalSections = 5;
+
+const master = gsap.timeline({
+  scrollTrigger: {
+    trigger: '.scroll-container',
+    start: 'top top',
+    end: 'bottom bottom',
+    scrub: true,
+    pin: true,
+    onUpdate(self) {
+      const p = self.progress;
+      const section = Math.min(Math.floor(p * totalSections), totalSections-1);
+      const names = ['顶点形变','着色器扭曲','3D 拆解','虚拟画廊','日夜循环'];
+      label.textContent = names[section];
+      // 着色器时间
+      shaderMat.uniforms.uTime.value = performance.now() * 0.001;
+    }
+  }
+});
+
+// ── Section 0 (0-0.2): 顶点形变 ──
+const morphTargets = [sphereVerts, torusVerts, boxVerts, sphereVerts];
+for (let seg=0; seg<3; seg++) {
+  const tStart = seg * 0.067;
+  const tEnd = (seg+1) * 0.067;
+  const from = morphTargets[seg];
+  const to = morphTargets[seg+1];
+
+  master.to({ val:0 }, {
+    val:1, duration:tEnd-tStart, ease:'none',
+    onUpdate() {
+      const t = this.targets()[0].val;
+      const arr = lerpVerts(from, to, t);
+      morphMesh.geometry.attributes.position.array.set(arr);
+      morphMesh.geometry.attributes.position.needsUpdate = true;
+      morphMesh.geometry.computeVertexNormals();
+    }
+  }, tStart);
+
+  // 旋转
+  master.to(morphMesh.rotation, { y:Math.PI*1.2, duration:tEnd-tStart, ease:'none' }, tStart);
+}
+
+// 隐藏其他
+master.set(shaderMesh, { visible:false }, 0);
+master.set(parts, { visible:false }, 0);
+master.set(exhibits, { visible:false }, 0);
+
+// ── Section 1 (0.2-0.4): 着色器扭曲 ──
+// 隐藏 morph + 显示 shader
+master.set(morphMesh, { visible:false }, 0.2);
+master.set(shaderMesh, { visible:true, scale:0.01 }, 0.2);
+master.to(shaderMesh, { scale:1, duration:0.02 }, 0.2);
+master.to(shaderMat.uniforms.uNoise, { value:1.5, duration:0.08, ease:'power2.inOut' }, 0.22);
+master.to(shaderMat.uniforms.uNoise, { value:0, duration:0.08, ease:'power2.inOut' }, 0.32);
+master.to(shaderMat.uniforms.uColor1, { value:new THREE.Color(0x60a5fa), duration:0.05 }, 0.25);
+master.to(shaderMat.uniforms.uColor2, { value:new THREE.Color(0xfbbf24), duration:0.05 }, 0.25);
+master.to(shaderMat.uniforms.uColor1, { value:new THREE.Color(0x4ade80), duration:0.05 }, 0.33);
+master.to(shaderMat.uniforms.uColor2, { value:new THREE.Color(0xf472b6), duration:0.05 }, 0.33);
+
+// ── Section 2 (0.4-0.6): 3D 拆解 ──
+master.set(shaderMesh, { visible:false }, 0.4);
+master.set(parts.map(p=>p.mesh), { visible:true }, 0.4);
+// 初始聚合状态
+parts.forEach((p,i) => {
+  master.set(p.mesh, { position:{x:0,y:0,z:0}, scale:1 }, 0.4);
+  // stagger 散开
+  master.to(p.mesh.position, { x:p.scatter.x, y:p.scatter.y, z:p.scatter.z, duration:0.08, ease:'power2.out' }, 0.42 + i*0.008);
+  master.to(p.mesh.rotation, { x:Math.PI*0.5, y:Math.PI*0.3, duration:0.08 }, 0.42 + i*0.008);
+  // 聚合
+  master.to(p.mesh.position, { x:0, y:0, z:0, duration:0.08, ease:'power2.in' }, 0.52 + i*0.008);
+  master.to(p.mesh.rotation, { x:0, y:0, z:0, duration:0.08 }, 0.52 + i*0.008);
+});
+
+// ── Section 3 (0.6-0.8): 虚拟画廊 ──
+master.set(parts.map(p=>p.mesh), { visible:false }, 0.6);
+master.set(exhibits, { visible:true }, 0.6);
+
+// 相机沿贝塞尔飞行
+const camPath = [
+  { x:0, y:1, z:8 },
+  { x:4, y:1.2, z:4 },
+  { x:5, y:0.8, z:0 },
+  { x:2, y:1.5, z:-3 },
+  { x:-3, y:1, z:-2 },
+  { x:-5, y:0.8, z:1 },
+  { x:0, y:1, z:8 },
+];
+for (let i=0; i<camPath.length-1; i++) {
+  const segStart = 0.6 + i * 0.033;
+  const segEnd = 0.6 + (i+1) * 0.033;
+  master.to(camera.position, { x:camPath[i+1].x, y:camPath[i+1].y, z:camPath[i+1].z, duration:0.033, ease:'power2.inOut' }, segStart);
+}
+
+// 展品聚焦：相机靠近时展品放大
+exhibits.forEach((ex, i) => {
+  master.to(ex.scale, { x:1.5, y:1.5, z:1.5, duration:0.01 }, 0.63 + i*0.06);
+  master.to(ex.scale, { x:1, y:1, z:1, duration:0.01 }, 0.64 + i*0.06);
+  master.to(ex.material, { emissiveIntensity:0.8, duration:0.01 }, 0.63 + i*0.06);
+  master.to(ex.material, { emissiveIntensity:0.1, duration:0.01 }, 0.64 + i*0.06);
+});
+
+// ── Section 4 (0.8-1.0): 日夜循环 ──
+master.set(exhibits, { visible:false }, 0.8);
+master.to(camera.position, { x:0, y:1, z:8, duration:0.02 }, 0.8);
+
+// 环境光
+master.to(ambient, { color:new THREE.Color(0x334466), intensity:0.8, duration:0.02 }, 0.8);
+master.to(ambient, { color:new THREE.Color(0x8899cc), intensity:1.2, duration:0.06 }, 0.82);
+master.to(ambient, { color:new THREE.Color(0x112244), intensity:0.3, duration:0.06 }, 0.9);
+master.to(ambient, { color:new THREE.Color(0x334466), intensity:0.8, duration:0.04 }, 0.98);
+
+// 方向光
+master.to(sun, { color:new THREE.Color(0xffeedd), intensity:3, duration:0.02 }, 0.8);
+master.to(sun.position, { y:8, x:5, duration:0.02 }, 0.8);
+master.to(sun, { color:new THREE.Color(0xff8844), intensity:5, duration:0.04 }, 0.84);
+master.to(sun.position, { y:3, x:2, duration:0.04 }, 0.84);
+master.to(sun, { color:new THREE.Color(0xff4400), intensity:4, duration:0.04 }, 0.9);
+master.to(sun.position, { y:0, x:-3, duration:0.04 }, 0.9);
+master.to(sun, { color:new THREE.Color(0x334488), intensity:1, duration:0.04 }, 0.94);
+master.to(sun.position, { y:-5, x:-5, duration:0.04 }, 0.94);
+master.to(sun, { color:new THREE.Color(0xffeedd), intensity:3, duration:0.02 }, 0.99);
+master.to(sun.position, { y:8, x:5, duration:0.02 }, 0.99);
+
+// 天空球
+master.to(skyMat.uniforms.uProgress, { value:0, duration:0.02 }, 0.8);
+master.to(skyMat.uniforms.uProgress, { value:1, duration:0.12 }, 0.84);
+master.to(skyMat.uniforms.uProgress, { value:1, duration:0.02 }, 0.96);
+master.to(skyMat.uniforms.uProgress, { value:0, duration:0.02 }, 0.99);
+
+// 点光源
+master.to(point1, { intensity:30, duration:0.04 }, 0.84);
+master.to(point1, { intensity:5, duration:0.04 }, 0.92);
+master.to(point1, { intensity:40, duration:0.02 }, 0.99);
+master.to(point2, { intensity:20, duration:0.04 }, 0.86);
+master.to(point2, { intensity:3, duration:0.04 }, 0.94);
+master.to(point2, { intensity:30, duration:0.02 }, 0.99);
+
+// 粒子闪烁
+master.to(starMat, { opacity:0.4, duration:0.02 }, 0.84);
+master.to(starMat, { opacity:1, duration:0.04 }, 0.9);
+master.to(starMat, { opacity:0.8, duration:0.02 }, 0.99);
+
+// ═══════════════ rAF ═══════════════
+function animate() {
+  requestAnimationFrame(animate);
+  camera.lookAt(0, 0, 0);
+  renderer.render(scene, camera);
+}
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  ScrollTrigger.refresh();
+});
+</script>
+</body>
+</html>

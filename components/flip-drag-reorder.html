@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FLIP Drag Reorder</title>
+<style>
+*, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+body { background:#08080c; display:flex; flex-direction:column; justify-content:center;
+  align-items:center; min-height:100vh; font-family:system-ui; color:#fff; gap:24px; }
+
+h2 { font-size:clamp(1.8rem,4vw,2.8rem); }
+.sub { color:#666; margin-bottom:8px; }
+
+.flip-grid {
+  display:grid; grid-template-columns:repeat(4,1fr); gap:12px;
+  max-width:600px; width:100%;
+}
+.flip-cell {
+  aspect-ratio:1; border-radius:16px; cursor:grab; display:flex;
+  align-items:center; justify-content:center; font-size:2rem; font-weight:900;
+  position:relative; user-select:none;
+}
+.flip-cell:active { cursor:grabbing; z-index:10; }
+.flip-cell:nth-child(1){ background:linear-gradient(135deg,#dc2626,#991b1b); }
+.flip-cell:nth-child(2){ background:linear-gradient(135deg,#2563eb,#1e3a8a); }
+.flip-cell:nth-child(3){ background:linear-gradient(135deg,#ca8a04,#854d0e); }
+.flip-cell:nth-child(4){ background:linear-gradient(135deg,#16a34a,#14532d); }
+.flip-cell:nth-child(5){ background:linear-gradient(135deg,#9333ea,#581c87); }
+.flip-cell:nth-child(6){ background:linear-gradient(135deg,#0891b2,#164e63); }
+.flip-cell:nth-child(7){ background:linear-gradient(135deg,#ea580c,#9a3412); }
+.flip-cell:nth-child(8){ background:linear-gradient(135deg,#4f46e5,#312e81); }
+
+.flip-btn {
+  display:block; padding:12px 36px; background:#4ade80; border:none;
+  border-radius:8px; font-size:1rem; font-weight:600; color:#000; cursor:pointer;
+}
+</style>
+</head>
+<body>
+
+<h2 style="color:#c084fc">FLIP · 拖拽排序</h2>
+<p class="sub">Draggable 拖动 + Flip 无缝过渡</p>
+<div class="flip-grid" id="flipGrid">
+  <div class="flip-cell">1</div>
+  <div class="flip-cell">2</div>
+  <div class="flip-cell">3</div>
+  <div class="flip-cell">4</div>
+  <div class="flip-cell">5</div>
+  <div class="flip-cell">6</div>
+  <div class="flip-cell">7</div>
+  <div class="flip-cell">8</div>
+</div>
+<button class="flip-btn" id="shuffleBtn">随 机 打 乱</button>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/Draggable.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/Flip.min.js"></script>
+<script>
+const { gsap, Draggable, Flip } = window;
+gsap.registerPlugin(Draggable, Flip);
+
+const grid = document.getElementById('flipGrid');
+let cells = [...grid.querySelectorAll('.flip-cell')];
+let dragCell = null;
+
+function updateCells() {
+  cells = [...grid.querySelectorAll('.flip-cell')];
+  cells.forEach((c, i) => { c.textContent = i + 1; });
+}
+
+cells.forEach((cell, i) => {
+  Draggable.create(cell, {
+    type:'x,y',
+    onPress() {
+      dragCell = this.target;
+      gsap.to(dragCell, { scale:1.15, zIndex:20, duration:0.2 });
+    },
+    onDrag() {
+      const rect = dragCell.getBoundingClientRect();
+      const cx = this.x + rect.width/2;
+      const cy = this.y + rect.height/2;
+      const hovered = cells.find(c => {
+        if (c === dragCell) return false;
+        const r = c.getBoundingClientRect();
+        return cx > r.left && cx < r.right && cy > r.top && cy < r.bottom;
+      });
+      if (hovered) {
+        const dragIdx = cells.indexOf(dragCell);
+        const hi = cells.indexOf(hovered);
+        const state = Flip.getState(cells);
+        if (hi < dragIdx) {
+          grid.insertBefore(dragCell, hovered);
+        } else {
+          grid.insertBefore(dragCell, hovered.nextSibling);
+        }
+        updateCells();
+        Flip.from(state, { duration:0.3, ease:'power2.inOut', absolute:true, scale:true });
+      }
+    },
+    onDragEnd() {
+      gsap.to(dragCell, { x:0, y:0, scale:1, zIndex:1, duration:0.4, ease:'elastic.out(1,0.5)' });
+      dragCell = null;
+    }
+  });
+});
+
+document.getElementById('shuffleBtn').addEventListener('click', () => {
+  const state = Flip.getState(cells);
+  const shuffled = [...cells].sort(() => Math.random() - 0.5);
+  shuffled.forEach(c => grid.appendChild(c));
+  updateCells();
+  Flip.from(state, { duration:0.6, ease:'power3.inOut', stagger:0.04, absolute:true, scale:true });
+});
+</script>
+</body>
+</html>

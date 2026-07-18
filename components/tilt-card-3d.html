@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tilt Card 3D</title>
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  min-height: 100vh;
+  background: #060608;
+  font-family: system-ui, sans-serif;
+}
+
+.tilt-container {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100vh;
+  perspective: 1200px;
+}
+
+.tilt-card {
+  position: relative;
+  width: 100%;
+  max-width: 520px;
+  min-height: 380px;
+  border-radius: 24px;
+  padding: 3rem 2.5rem;
+  background: linear-gradient(135deg, rgba(30,27,75,1) 0%, rgba(49,46,129,1) 100%);
+  border: 1px solid rgba(255,255,255,0.08);
+  box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+  transform-style: preserve-3d;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  overflow: hidden;
+}
+
+.tilt-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 24px;
+  background: radial-gradient(
+    circle at calc(var(--mx) * 100%) calc(var(--my) * 100%),
+    rgba(255,255,255,0.1) 0%,
+    transparent 60%
+  );
+  pointer-events: none;
+  z-index: 1;
+}
+
+.tilt-card > * {
+  position: relative;
+  z-index: 2;
+}
+
+.tilt-title {
+  font-size: 2rem;
+  font-weight: 700;
+  color: #fff;
+  letter-spacing: 0.02em;
+  transform: translateZ(40px);
+}
+
+.tilt-subtitle {
+  font-size: 1rem;
+  color: rgba(255,255,255,0.6);
+  line-height: 1.6;
+  transform: translateZ(20px);
+}
+
+.tilt-badges {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  transform: translateZ(60px);
+}
+
+.badge {
+  padding: 0.4rem 1rem;
+  border-radius: 100px;
+  font-size: 0.85rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.badge-1 { background: rgba(74, 222, 128, 0.15); color: #4ade80; border: 1px solid rgba(74, 222, 128, 0.3); }
+.badge-2 { background: rgba(244, 114, 182, 0.15); color: #f472b6; border: 1px solid rgba(244, 114, 182, 0.3); }
+.badge-3 { background: rgba(96, 165, 250, 0.15); color: #60a5fa; border: 1px solid rgba(96, 165, 250, 0.3); }
+</style>
+</head>
+<body>
+
+<div class="tilt-container">
+  <div class="tilt-card" style="--mx: 0.5; --my: 0.5;">
+    <h1 class="tilt-title">沉浸式交互</h1>
+    <p class="tilt-subtitle">Move your mouse over this card to experience 3D tilt with depth-aware shine and elastic snap-back.</p>
+    <div class="tilt-badges">
+      <span class="badge badge-1">3D Tilt</span>
+      <span class="badge badge-2">Parallax</span>
+      <span class="badge badge-3">Elastic</span>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
+<script>
+const card = document.querySelector('.tilt-card');
+const MAX_TILT = 18;
+
+card.addEventListener('mousemove', (e) => {
+  const rect = card.getBoundingClientRect();
+  const x = (e.clientX - rect.left) / rect.width;
+  const y = (e.clientY - rect.top) / rect.height;
+
+  const rotateY = (x - 0.5) * MAX_TILT;
+  const rotateX = (0.5 - y) * MAX_TILT;
+
+  gsap.to(card, {
+    rotateX: rotateX,
+    rotateY: rotateY,
+    duration: 0.5,
+    ease: 'power2.out',
+    overwrite: 'auto'
+  });
+
+  gsap.set(card, {
+    '--mx': x,
+    '--my': y
+  });
+});
+
+card.addEventListener('mouseleave', () => {
+  gsap.to(card, {
+    rotateX: 0,
+    rotateY: 0,
+    duration: 0.8,
+    ease: 'elastic.out(1, 0.6)',
+    overwrite: 'auto'
+  });
+
+  gsap.to(card, {
+    '--mx': 0.5,
+    '--my': 0.5,
+    duration: 0.3,
+    overwrite: 'auto'
+  });
+});
+</script>
+</body>
+</html>

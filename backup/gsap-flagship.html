@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GSAP 旗舰动效</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#060608; color:#e8e8e8; font-family:system-ui; cursor:none; overflow-x:hidden; }
+
+/* ── Custom Cursor ── */
+.cursor { position:fixed; width:12px; height:12px; background:#4ade80; border-radius:50%;
+  pointer-events:none; z-index:9999; mix-blend-mode:difference; transform:translate(-50%,-50%); }
+.cursor-ring { position:fixed; width:40px; height:40px; border:2px solid rgba(255,255,255,0.3);
+  border-radius:50%; pointer-events:none; z-index:9998; transform:translate(-50%,-50%); }
+
+/* ── Hero: 3D Tilt Card ── */
+.hero-3d { height:100vh; display:flex; align-items:center; justify-content:center;
+  perspective:1200px; position:relative; overflow:hidden; }
+.hero-bg { position:absolute; inset:0; background:radial-gradient(ellipse at 50% 50%,
+  rgba(74,222,128,0.08) 0%, transparent 60%); pointer-events:none; }
+.tilt-card { width:min(520px,85vw); padding:64px 48px; background:linear-gradient(135deg,
+  rgba(30,27,75,0.9), rgba(49,46,129,0.7)); border:1px solid rgba(139,92,246,0.3);
+  border-radius:24px; text-align:center; position:relative; overflow:hidden;
+  backdrop-filter:blur(20px); transform-style:preserve-3d; will-change:transform; }
+.tilt-card::after { content:''; position:absolute; inset:0; border-radius:24px;
+  background:radial-gradient(ellipse at var(--mx) var(--my),
+  rgba(255,255,255,0.15) 0%, transparent 60%); pointer-events:none; opacity:0; transition:opacity 0.3s; }
+.tilt-card:hover::after { opacity:1; }
+.tilt-card h1 { font-size:clamp(2rem,5vw,3.5rem); font-weight:900; margin-bottom:16px;
+  transform:translateZ(40px); }
+.tilt-card p { font-size:1.1rem; color:#999; transform:translateZ(20px); }
+.tilt-card .badges { margin-top:32px; display:flex; gap:12px; justify-content:center;
+  transform:translateZ(60px); }
+.tilt-card .badge { padding:8px 20px; border-radius:20px; font-size:0.85rem; font-weight:600;
+  transform-style:preserve-3d; }
+.tilt-card .badge:nth-child(1){ background:rgba(74,222,128,0.15); color:#4ade80; }
+.tilt-card .badge:nth-child(2){ background:rgba(244,114,182,0.15); color:#f472b6; }
+.tilt-card .badge:nth-child(3){ background:rgba(96,165,250,0.15); color:#60a5fa; }
+
+/* ── Floating Orbs ── */
+.orbs-layer { position:fixed; inset:0; pointer-events:none; z-index:1; }
+.orb { position:absolute; border-radius:50%; filter:blur(40px); opacity:0.5;
+  will-change:transform; }
+.orb:nth-child(1){ width:300px; height:300px; background:#4ade80; top:20%; left:10%; }
+.orb:nth-child(2){ width:200px; height:200px; background:#f472b6; top:60%; right:15%; }
+.orb:nth-child(3){ width:250px; height:250px; background:#60a5fa; bottom:10%; left:30%; }
+
+/* ── Scroll Reveal ── */
+.reveal-section { padding:160px 24px; max-width:1000px; margin:0 auto; }
+.reveal-section h2 { font-size:clamp(2rem,4vw,3rem); margin-bottom:12px; text-align:center; }
+.reveal-section .sub { color:#666; text-align:center; margin-bottom:80px; }
+.reveal-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:24px; }
+.reveal-item { position:relative; border-radius:16px; height:320px; overflow:hidden;
+  clip-path:inset(0 100% 0 0); }
+.reveal-item .inner { position:absolute; inset:0; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; padding:32px; text-align:center; }
+.reveal-item:nth-child(1) .inner { background:linear-gradient(135deg,#1a0a2e,#2d1b69); }
+.reveal-item:nth-child(2) .inner { background:linear-gradient(135deg,#0a1a2e,#1b3a6b); }
+.reveal-item:nth-child(3) .inner { background:linear-gradient(135deg,#1a0a0a,#5c1a1a); }
+.reveal-item .icon { font-size:3rem; margin-bottom:16px; }
+.reveal-item h3 { font-size:1.3rem; margin-bottom:8px; }
+.reveal-item p { color:#888; line-height:1.6; font-size:0.95rem; }
+
+/* ── Horizontal Scroll Gallery ── */
+.h-gallery-section { height:300vh; position:relative; }
+.h-gallery-pin { height:100vh; display:flex; align-items:center; overflow:hidden; position:sticky; top:0; }
+.h-gallery-track { display:flex; gap:40px; padding:0 10vw; will-change:transform; }
+.h-gallery-card { flex-shrink:0; width:clamp(300px,40vw,500px); aspect-ratio:4/5;
+  border-radius:20px; position:relative; overflow:hidden; }
+.h-gallery-card:nth-child(1){ background:linear-gradient(135deg,#dc2626,#7f1d1d); }
+.h-gallery-card:nth-child(2){ background:linear-gradient(135deg,#2563eb,#1e3a8a); }
+.h-gallery-card:nth-child(3){ background:linear-gradient(135deg,#ca8a04,#713f12); }
+.h-gallery-card:nth-child(4){ background:linear-gradient(135deg,#16a34a,#14532d); }
+.h-gallery-card:nth-child(5){ background:linear-gradient(135deg,#9333ea,#4c1d95); }
+.h-gallery-card .label { position:absolute; bottom:24px; left:24px; font-size:2rem; font-weight:900; }
+</style>
+</head>
+<body>
+
+<div class="cursor"></div>
+<div class="cursor-ring"></div>
+
+<!-- ═══════ Floating Orbs ═══════ -->
+<div class="orbs-layer">
+  <div class="orb"></div>
+  <div class="orb"></div>
+  <div class="orb"></div>
+</div>
+
+<!-- ═══════ 3D Tilt Card ═══════ -->
+<section class="hero-3d" id="hero3d">
+  <div class="hero-bg"></div>
+  <div class="tilt-card" id="tiltCard">
+    <h1>沉浸式交互</h1>
+    <p>3D 视差 · 磁吸光标 · 滚动显形 · 惯性画廊</p>
+    <div class="badges">
+      <span class="badge">GSAP</span>
+      <span class="badge">3D Tilt</span>
+      <span class="badge">Scroll</span>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════ Scroll Reveal ═══════ -->
+<section class="reveal-section" id="revealSection">
+  <h2>滚动显形</h2>
+  <p class="sub">clip-path 从左向右揭开，逐项交错</p>
+  <div class="reveal-grid">
+    <div class="reveal-item"><div class="inner">
+      <div class="icon">⚡</div><h3>极致性能</h3><p>transform + will-change，60fps 稳如磐石</p>
+    </div></div>
+    <div class="reveal-item"><div class="inner">
+      <div class="icon">🎯</div><h3>精准控制</h3><p>时间线编排，pause/play/reverse 随心所欲</p>
+    </div></div>
+    <div class="reveal-item"><div class="inner">
+      <div class="icon">🔮</div><h3>全栈通用</h3><p>React / Vue / Svelte / vanilla，一个套路全搞定</p>
+    </div></div>
+  </div>
+</section>
+
+<!-- ═══════ Horizontal Scroll Gallery ═══════ -->
+<section class="h-gallery-section" id="hGallery">
+  <div class="h-gallery-pin">
+    <div class="h-gallery-track" id="hTrack">
+      <div class="h-gallery-card"><span class="label">01</span></div>
+      <div class="h-gallery-card"><span class="label">02</span></div>
+      <div class="h-gallery-card"><span class="label">03</span></div>
+      <div class="h-gallery-card"><span class="label">04</span></div>
+      <div class="h-gallery-card"><span class="label">05</span></div>
+    </div>
+  </div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/ScrollTrigger.min.js"></script>
+<script>
+const { gsap, ScrollTrigger } = window;
+gsap.registerPlugin(ScrollTrigger);
+
+// ═══════════════════════════════════════════
+// 1. 自定义光标 + 磁吸环
+// ═══════════════════════════════════════════
+const cursor = document.querySelector('.cursor');
+const ring = document.querySelector('.cursor-ring');
+let mouseX = 0, mouseY = 0;
+let cursorX = 0, cursorY = 0;
+let ringX = 0, ringY = 0;
+
+document.addEventListener('mousemove', e => { mouseX = e.clientX; mouseY = e.clientY; });
+
+gsap.ticker.add(() => {
+  cursorX += (mouseX - cursorX) * 0.35;
+  cursorY += (mouseY - cursorY) * 0.35;
+  ringX += (mouseX - ringX) * 0.12;
+  ringY += (mouseY - ringY) * 0.12;
+  gsap.set(cursor, { x: cursorX, y: cursorY });
+  gsap.set(ring, { x: ringX, y: ringY });
+});
+
+// ═══════════════════════════════════════════
+// 2. 3D Tilt Card — 鼠标驱动透视旋转 + 光效
+// ═══════════════════════════════════════════
+const card = document.getElementById('tiltCard');
+const hero = document.getElementById('hero3d');
+
+hero.addEventListener('mousemove', e => {
+  const rect = card.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const dx = (e.clientX - cx) / rect.width;   // -0.5 … 0.5
+  const dy = (e.clientY - cy) / rect.height;
+  const maxTilt = 18;
+
+  gsap.to(card, {
+    rotationY: dx * maxTilt,
+    rotationX: -dy * maxTilt,
+    duration: 0.5,
+    ease: 'power2.out',
+    overwrite: 'auto'
+  });
+
+  // 光效位置
+  const px = ((e.clientX - rect.left) / rect.width * 100).toFixed(1);
+  const py = ((e.clientY - rect.top) / rect.height * 100).toFixed(1);
+  card.style.setProperty('--mx', `${px}%`);
+  card.style.setProperty('--my', `${py}%`);
+});
+
+hero.addEventListener('mouseleave', () => {
+  gsap.to(card, { rotationY: 0, rotationX: 0, duration: 0.8, ease: 'elastic.out(1,0.5)' });
+});
+
+// ═══════════════════════════════════════════
+// 3. 浮动光球 — 磁吸跟随光标
+// ═══════════════════════════════════════════
+const orbs = document.querySelectorAll('.orb');
+orbs.forEach((orb, i) => {
+  const speed = 0.02 + i * 0.015;
+  const range = 60 + i * 40;
+  let ox = 0, oy = 0;
+
+  gsap.ticker.add(() => {
+    const tx = (mouseX / window.innerWidth - 0.5) * range;
+    const ty = (mouseY / window.innerHeight - 0.5) * range;
+    ox += (tx - ox) * speed;
+    oy += (ty - oy) * speed;
+    gsap.set(orb, { x: ox, y: oy });
+  });
+});
+
+// ═══════════════════════════════════════════
+// 4. Scroll Reveal — clip-path 揭开
+// ═══════════════════════════════════════════
+const revealItems = document.querySelectorAll('.reveal-item');
+revealItems.forEach((item, i) => {
+  gsap.to(item, {
+    clipPath: 'inset(0 0% 0 0)',
+    duration: 0.9,
+    ease: 'power3.inOut',
+    scrollTrigger: {
+      trigger: item,
+      start: 'top 80%',
+      toggleActions: 'play none none none'
+    }
+  });
+});
+
+// ═══════════════════════════════════════════
+// 5. 横向滚动画廊 — pin + scrub + 交错缩放
+// ═══════════════════════════════════════════
+const track = document.getElementById('hTrack');
+const cards = document.querySelectorAll('.h-gallery-card');
+const trackWidth = track.scrollWidth;
+const viewWidth = window.innerWidth;
+const scrollDist = trackWidth - viewWidth * 0.8;
+
+const hTl = gsap.timeline({
+  scrollTrigger: {
+    trigger: '#hGallery',
+    start: 'top top',
+    end: `+=${scrollDist + 200}`,
+    scrub: 1,
+    pin: true,
+    anticipatePin: 1
+  }
+});
+
+hTl.to(track, { x: -scrollDist, ease: 'none' });
+
+// 每张卡：进入视口时从缩放到正常
+cards.forEach((card, i) => {
+  gsap.fromTo(card, { scale: 0.85, opacity: 0.7 }, {
+    scale: 1, opacity: 1,
+    duration: 0.1,
+    scrollTrigger: {
+      trigger: card,
+      containerAnimation: hTl,
+      start: 'left 80%',
+      end: 'left 40%',
+      scrub: true
+    }
+  });
+});
+
+// ═══════════════════════════════════════════
+// 6. resize 刷新
+// ═══════════════════════════════════════════
+window.addEventListener('resize', () => ScrollTrigger.refresh());
+</script>
+</body>
+</html>

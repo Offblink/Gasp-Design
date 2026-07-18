@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GSAP × Three.js 滚动导览</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#000; color:#fff; font-family:system-ui; overflow-x:hidden; }
+
+canvas { position:fixed; top:0; left:0; z-index:0; }
+
+.overlay { position:relative; z-index:1; pointer-events:none; }
+.section { height:100vh; display:flex; align-items:center; justify-content:center;
+  flex-direction:column; gap:16px; }
+.section h2 { font-size:clamp(2rem,5vw,4rem); font-weight:900; text-shadow:0 0 60px rgba(0,0,0,0.8); }
+.section p  { font-size:1.2rem; color:#aaa; text-shadow:0 0 30px rgba(0,0,0,0.8); max-width:500px; text-align:center; }
+
+.intro { height:100vh; display:flex; align-items:center; justify-content:center; }
+.intro h1 { font-size:clamp(3rem,8vw,7rem); font-weight:900;
+  background:linear-gradient(135deg,#4ade80,#60a5fa,#a78bfa);
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+  text-shadow:none; }
+
+.outro { height:100vh; display:flex; align-items:center; justify-content:center; }
+.outro h2 { font-size:3rem; }
+
+.progress-bar { position:fixed; bottom:0; left:0; height:3px; background:#4ade80;
+  z-index:10; width:0%; border-radius:0 2px 2px 0; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="progress-bar" id="bar"></div>
+
+<div class="overlay">
+  <div class="intro"><h1>GSAP × Three.js</h1></div>
+
+  <div class="section" id="s1">
+    <h2>实时 3D 渲染</h2>
+    <p>Three.js 管理场景，GSAP 驱动相机、光照、材质——全部绑定滚动进度</p>
+  </div>
+
+  <div class="section" id="s2">
+    <h2>几何变换</h2>
+    <p>二十面体膨胀收缩、环结旋转扭曲、粒子场密度变化</p>
+  </div>
+
+  <div class="section" id="s3">
+    <h2>光照演进</h2>
+    <p>点光源色相轮转、环境光强度随滚动起伏、材质金属度平滑过渡</p>
+  </div>
+
+  <div class="section" id="s4">
+    <h2>相机飞行</h2>
+    <p>ScrollTrigger scrub 直接映射 camera.position——无缓动、完全跟手</p>
+  </div>
+
+  <div class="outro"><h2>这就是生产级方案</h2></div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.174.0/build/three.module.js" } }
+</script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/ScrollTrigger.min.js"></script>
+
+<script type="module">
+import * as THREE from 'three';
+const { gsap, ScrollTrigger } = window;
+gsap.registerPlugin(ScrollTrigger);
+
+// ═════════════════  Three.js 场景 ═════════════════
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.2;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x000000, 0.00015);
+
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth/window.innerHeight, 0.1, 100);
+camera.position.set(0, 1.5, 8);
+camera.lookAt(0, 0, 0);
+
+// ── 灯光 ──
+const ambient = new THREE.AmbientLight(0x222244, 0.6);
+scene.add(ambient);
+
+const point1 = new THREE.PointLight(0x4ade80, 80, 20);
+point1.position.set(3, 2, 4);
+scene.add(point1);
+
+const point2 = new THREE.PointLight(0xf472b6, 60, 18);
+point2.position.set(-3, -1, 3);
+scene.add(point2);
+
+const point3 = new THREE.PointLight(0x60a5fa, 50, 15);
+point3.position.set(0, -3, -2);
+scene.add(point3);
+
+// ── 粒子背景 ──
+const pGeo = new THREE.BufferGeometry();
+const pCount = 800;
+const pPositions = new Float32Array(pCount * 3);
+const pColors = new Float32Array(pCount * 3);
+for (let i=0; i<pCount; i++) {
+  pPositions[i*3] = (Math.random() - 0.5) * 20;
+  pPositions[i*3+1] = (Math.random() - 0.5) * 14;
+  pPositions[i*3+2] = (Math.random() - 0.5) * 10 - 2;
+  pColors[i*3] = Math.random() * 0.5 + 0.3;
+  pColors[i*3+1] = Math.random() * 0.3 + 0.1;
+  pColors[i*3+2] = Math.random() * 0.6 + 0.3;
+}
+pGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
+pGeo.setAttribute('color', new THREE.BufferAttribute(pColors, 3));
+const pMat = new THREE.PointsMaterial({ size:0.04, vertexColors:true, blending:THREE.AdditiveBlending, depthWrite:false, transparent:true, opacity:0.8 });
+const particles = new THREE.Points(pGeo, pMat);
+scene.add(particles);
+
+// ── 主体几何: 环结 ═══════
+const torusGeo = new THREE.TorusKnotGeometry(0.7, 0.2, 128, 32);
+const torusMat = new THREE.MeshStandardMaterial({ color:0xf472b6, metalness:0.5, roughness:0.3, emissive:0x2a0a1a, emissiveIntensity:0.4 });
+const torus = new THREE.Mesh(torusGeo, torusMat);
+torus.position.set(-1.5, -0.3, -1);
+torus.castShadow = true;
+scene.add(torus);
+
+// ── 二十面体 ──
+const icoGeo = new THREE.IcosahedronGeometry(1.2, 2);
+const icoMat = new THREE.MeshStandardMaterial({ color:0x4ade80, metalness:0.3, roughness:0.4, emissive:0x1a3a1a, emissiveIntensity:0.3 });
+const ico = new THREE.Mesh(icoGeo, icoMat);
+ico.position.set(1.5, 0.5, 0);
+ico.castShadow = true;
+scene.add(ico);
+
+// ── 立方体 ──
+const boxGeo = new THREE.BoxGeometry(0.8, 0.8, 0.8);
+const boxMat = new THREE.MeshStandardMaterial({ color:0x60a5fa, metalness:0.7, roughness:0.2, emissive:0x0a1a2a, emissiveIntensity:0.3 });
+const box = new THREE.Mesh(boxGeo, boxMat);
+box.position.set(0, -1.2, 1.5);
+box.castShadow = true;
+scene.add(box);
+
+// ── 光环 ──
+const ringGeo = new THREE.TorusGeometry(1.0, 0.06, 32, 100);
+const ringMat = new THREE.MeshStandardMaterial({ color:0xa78bfa, metalness:0.4, roughness:0.3, emissive:0x1a0a2a, emissiveIntensity:0.5 });
+const ring = new THREE.Mesh(ringGeo, ringMat);
+ring.position.set(0, 1.8, -1.5);
+scene.add(ring);
+
+// ── 底座平面 ──
+const planeGeo = new THREE.PlaneGeometry(20, 20);
+const planeMat = new THREE.MeshStandardMaterial({ color:0x111122, metalness:0.8, roughness:0.6 });
+const plane = new THREE.Mesh(planeGeo, planeMat);
+plane.rotation.x = -Math.PI / 2;
+plane.position.y = -3;
+plane.receiveShadow = true;
+scene.add(plane);
+
+// ═════════════════  GSAP 驱动 ═════════════════
+const bar = document.getElementById('bar');
+
+const masterTl = gsap.timeline({
+  scrollTrigger: {
+    trigger: 'body',
+    start: 'top top',
+    end: 'bottom bottom',
+    scrub: true,
+    onUpdate(self) {
+      bar.style.width = (self.progress * 100).toFixed(1) + '%';
+    }
+  }
+});
+
+// 相机飞行路径
+masterTl
+  .to(camera.position, { x:0,  y:1.5, z:8, duration:0.1 }, 0)
+  .to(camera.position, { x:2,  y:1,   z:6, duration:0.2 }, 0.25)
+  .to(camera.position, { x:-2, y:0.5, z:7, duration:0.2 }, 0.5)
+  .to(camera.position, { x:0,  y:2,   z:5, duration:0.25 }, 0.75)
+  .to(camera.position, { x:0,  y:1.5, z:8, duration:0.1 }, 1);
+
+// 二十面体：膨胀收缩 + 自转
+masterTl
+  .to(ico.scale,  { x:1.6, y:1.6, z:1.6, duration:0.15 }, 0.1)
+  .to(ico.scale,  { x:0.8, y:0.8, z:0.8, duration:0.15 }, 0.35)
+  .to(ico.scale,  { x:1.2, y:1.2, z:1.2, duration:0.2 }, 0.6)
+  .to(ico.rotation, { x:Math.PI*2, y:Math.PI, duration:0.5 }, 0)
+  .to(ico.rotation, { x:Math.PI*4, y:Math.PI*2, duration:0.5 }, 0.5);
+
+// 环结：旋转 + 扭曲
+masterTl
+  .to(torus.rotation, { x:Math.PI*2, y:Math.PI*3, duration:0.6 }, 0)
+  .to(torus.rotation, { x:Math.PI*4, y:Math.PI*5, duration:0.4 }, 0.6)
+  .to(torus.scale,   { x:1.3, y:1.3, z:1.3, duration:0.2 }, 0.2)
+  .to(torus.scale,   { x:0.8, y:0.8, z:0.8, duration:0.2 }, 0.5)
+  .to(torus.scale,   { x:1, y:1, z:1, duration:0.2 }, 0.75);
+
+// 立方体：翻滚
+masterTl
+  .to(box.rotation,  { x:Math.PI*3, z:Math.PI*2, duration:0.7 }, 0)
+  .to(box.position,  { y:1, duration:0.15 }, 0.3)
+  .to(box.position,  { y:-1.2, duration:0.2 }, 0.55)
+  .to(box.position,  { y:0, duration:0.15 }, 0.8);
+
+// 光环：缩放呼吸
+masterTl
+  .to(ring.scale,  { x:1.4, y:1.4, z:1.4, duration:0.15 }, 0)
+  .to(ring.scale,  { x:0.7, y:0.7, z:0.7, duration:0.2 }, 0.25)
+  .to(ring.scale,  { x:1.2, y:1.2, z:1.2, duration:0.2 }, 0.55)
+  .to(ring.scale,  { x:1, y:1, z:1, duration:0.15 }, 0.8)
+  .to(ring.rotation, { z:Math.PI*6, duration:1 }, 0);
+
+// 灯光色相轮转
+masterTl
+  .to(point1.color, { r:0.2, g:0.3, b:1, duration:0.3 }, 0)
+  .to(point1.color, { r:1, g:0.2, b:0.4, duration:0.3 }, 0.35)
+  .to(point1.color, { r:0.2, g:0.9, b:0.3, duration:0.3 }, 0.7)
+  .to(point2.color, { r:1, g:0.7, b:0.1, duration:0.3 }, 0.2)
+  .to(point2.color, { r:0.3, g:1, b:0.6, duration:0.3 }, 0.55)
+  .to(point3.color, { r:0.8, g:0.2, b:1, duration:0.3 }, 0.1)
+  .to(point3.color, { r:0.1, g:0.7, b:1, duration:0.3 }, 0.45)
+  .to(point3.color, { r:0.2, g:1, b:0.5, duration:0.3 }, 0.8);
+
+// 环境光强度起伏
+masterTl
+  .to(ambient, { intensity:1.2, duration:0.2 }, 0.15)
+  .to(ambient, { intensity:0.3, duration:0.2 }, 0.4)
+  .to(ambient, { intensity:0.8, duration:0.2 }, 0.7);
+
+// 粒子透明度
+masterTl
+  .to(pMat, { opacity:0.3, duration:0.2 }, 0.1)
+  .to(pMat, { opacity:1, duration:0.2 }, 0.35)
+  .to(pMat, { opacity:0.5, duration:0.2 }, 0.65)
+  .to(pMat, { opacity:0.8, duration:0.2 }, 0.9);
+
+// 材质金属度变化
+masterTl
+  .to(icoMat,   { metalness:0.9, roughness:0.1, emissiveIntensity:0.7, duration:0.3 }, 0.2)
+  .to(icoMat,   { metalness:0.3, roughness:0.5, emissiveIntensity:0.2, duration:0.3 }, 0.55)
+  .to(torusMat, { metalness:0.1, roughness:0.8, emissiveIntensity:0.8, duration:0.3 }, 0.3)
+  .to(torusMat, { metalness:0.6, roughness:0.3, emissiveIntensity:0.3, duration:0.3 }, 0.6)
+  .to(boxMat,   { metalness:0.2, roughness:0.9, emissiveIntensity:0.6, duration:0.2 }, 0.1)
+  .to(boxMat,   { metalness:0.8, roughness:0.1, emissiveIntensity:0.2, duration:0.3 }, 0.5);
+
+// ═════════════════  rAF 渲染循环 ═════════════════
+function animate() {
+  requestAnimationFrame(animate);
+  camera.lookAt(0, 0, 0);
+  renderer.render(scene, camera);
+}
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  ScrollTrigger.refresh();
+});
+</script>
+</body>
+</html>

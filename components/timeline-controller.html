@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Timeline Controller</title>
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #06060a;
+  font-family: system-ui, -apple-system, sans-serif;
+  color: #ccc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  gap: 32px;
+}
+.stage {
+  width: 500px;
+  height: 280px;
+  background: #0a0a14;
+  border-radius: 16px;
+  border: 1px solid rgba(255,255,255,0.06);
+  position: relative;
+  overflow: hidden;
+}
+.actor {
+  position: absolute;
+  width: 60px;
+  height: 60px;
+  border-radius: 14px;
+  opacity: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 0.85rem;
+  color: #fff;
+}
+.actor-1 { background: #ef4444; left: 40px; top: 110px; }
+.actor-2 { background: #3b82f6; left: 220px; top: 110px; }
+.actor-3 { background: #f59e0b; left: 400px; top: 110px; }
+.actor-4 { background: #8b5cf6; left: 220px; top: 30px; }
+
+.controls {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.controls button {
+  padding: 10px 22px;
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 8px;
+  background: rgba(255,255,255,0.05);
+  color: #ccc;
+  cursor: pointer;
+  font-size: 0.9rem;
+  transition: background 0.2s;
+}
+.controls button:hover {
+  background: rgba(255,255,255,0.12);
+}
+.controls button.active {
+  background: rgba(74,222,128,0.2);
+  border-color: #4ade80;
+  color: #4ade80;
+}
+
+.scrubber-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 500px;
+}
+.scrubber-row input[type="range"] {
+  flex: 1;
+  accent-color: #4ade80;
+}
+.timecode {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9rem;
+  color: #888;
+  min-width: 60px;
+  text-align: right;
+}
+
+.labels-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.label-tag {
+  padding: 4px 12px;
+  border-radius: 6px;
+  background: rgba(255,255,255,0.05);
+  font-size: 0.8rem;
+  color: #888;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: all 0.2s;
+}
+.label-tag:hover {
+  border-color: rgba(255,255,255,0.2);
+  color: #ccc;
+}
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="actor actor-1" id="act1">A1</div>
+  <div class="actor actor-2" id="act2">A2</div>
+  <div class="actor actor-3" id="act3">A3</div>
+  <div class="actor actor-4" id="act4">A4</div>
+</div>
+
+<div class="controls">
+  <button id="btnPlay">▶ Play</button>
+  <button id="btnPause">⏸ Pause</button>
+  <button id="btnReverse">⏪ Reverse</button>
+  <button id="btnRestart">⏮ Restart</button>
+  <button id="btnSpin">🎯 Jump to spin</button>
+</div>
+
+<div class="scrubber-row">
+  <input type="range" id="scrubber" min="0" max="100" value="0">
+  <span class="timecode" id="timecode">0.00s</span>
+</div>
+
+<div class="labels-row" id="labelsRow">
+  <span class="label-tag" data-label="start">start</span>
+  <span class="label-tag" data-label="fade-in">fade-in</span>
+  <span class="label-tag" data-label="explode">explode</span>
+  <span class="label-tag" data-label="spin">spin</span>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.7/gsap.min.js"></script>
+<script>
+const act1 = document.getElementById('act1');
+const act2 = document.getElementById('act2');
+const act3 = document.getElementById('act3');
+const act4 = document.getElementById('act4');
+
+const tl = gsap.timeline({ paused: true, onUpdate: updateScrubber });
+
+// Section: fade-in (0s → 1s)
+tl.addLabel('start', 0)
+  .to([act1, act2, act3, act4], { opacity: 1, duration: 0.6, stagger: 0.1 }, 'start')
+  .addLabel('fade-in', 1);
+
+// Section: explode (2s → 3.5s)
+tl.addLabel('explode', 2)
+  .to(act1, { x: -160, y: -70, rotation: -45, scale: 1.2, duration: 0.8, ease: 'power2.out' }, 'explode')
+  .to(act2, { x: -60, y: 80, rotation: 30, scale: 1.1, duration: 0.8, ease: 'power2.out' }, 'explode+=0.05')
+  .to(act3, { x: 60, y: -80, rotation: -20, scale: 1.15, duration: 0.8, ease: 'power2.out' }, 'explode+=0.1')
+  .to(act4, { x: 0, y: -90, rotation: 15, scale: 1.3, duration: 0.8, ease: 'power2.out' }, 'explode+=0.15');
+
+// Section: spin (3.5s → 5s)
+tl.addLabel('spin', 3.5)
+  .to([act1, act2, act3, act4], { rotation: 360, scale: 1, x: 0, y: 0, duration: 1.5, ease: 'power2.inOut' }, 'spin');
+
+const totalDuration = tl.duration();
+const scrubber = document.getElementById('scrubber');
+const timecode = document.getElementById('timecode');
+
+function updateScrubber() {
+  const pct = (tl.time() / totalDuration) * 100;
+  scrubber.value = pct;
+  timecode.textContent = tl.time().toFixed(2) + 's';
+}
+
+scrubber.addEventListener('input', () => {
+  const time = (scrubber.value / 100) * totalDuration;
+  tl.time(time);
+  timecode.textContent = time.toFixed(2) + 's';
+});
+
+document.getElementById('btnPlay').addEventListener('click', () => {
+  if (tl.reversed()) tl.play();
+  else tl.play();
+});
+
+document.getElementById('btnPause').addEventListener('click', () => tl.pause());
+
+document.getElementById('btnReverse').addEventListener('click', () => tl.reverse());
+
+document.getElementById('btnRestart').addEventListener('click', () => {
+  tl.pause();
+  tl.time(0);
+});
+
+document.getElementById('btnSpin').addEventListener('click', () => {
+  tl.pause();
+  tl.seek('spin');
+});
+
+document.querySelectorAll('.label-tag').forEach(tag => {
+  tag.addEventListener('click', () => {
+    const label = tag.dataset.label;
+    tl.pause();
+    tl.seek(label);
+  });
+});
+</script>
+</body>
+</html>

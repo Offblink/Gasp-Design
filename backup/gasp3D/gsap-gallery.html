@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>虚拟画廊</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#000; color:#fff; font-family:system-ui; overflow-x:hidden; height:600vh; }
+canvas { position:fixed; top:0; left:0; z-index:0; }
+
+.info-card { position:fixed; bottom:80px; left:50%; transform:translateX(-50%);
+  z-index:10; background:rgba(0,0,0,0.75); border:1px solid rgba(255,255,255,0.1);
+  border-radius:16px; padding:20px 32px; text-align:center; pointer-events:none;
+  backdrop-filter:blur(12px); transition:opacity 0.5s; }
+.info-card h3 { font-size:1.5rem; font-weight:900; margin-bottom:4px; }
+.info-card p  { color:#888; font-size:0.9rem; }
+
+.room-label { position:fixed; top:80px; left:50%; transform:translateX(-50%);
+  z-index:10; font-size:0.8rem; font-family:monospace; color:#4ade80;
+  background:rgba(0,0,0,0.6); padding:4px 16px; border-radius:12px; pointer-events:none; }
+
+.scroll-hint { position:fixed; bottom:24px; left:50%; transform:translateX(-50%);
+  z-index:10; font-size:0.8rem; color:#555; pointer-events:none; }
+
+.overlay { position:relative; z-index:1; pointer-events:none; }
+.hero-panel { height:100vh; display:flex; align-items:center; justify-content:center;
+  flex-direction:column; gap:12px; }
+.hero-panel h1 { font-size:clamp(3rem,8vw,6rem); font-weight:900;
+  text-shadow:0 0 100px rgba(0,0,0,0.95); letter-spacing:-0.02em; }
+.hero-panel p { font-size:1.2rem; color:#888; text-shadow:0 0 40px rgba(0,0,0,0.9); }
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+<div class="room-label" id="roomLabel">大厅</div>
+<div class="info-card" id="infoCard">
+  <h3 id="infoTitle">中心装置</h3>
+  <p id="infoDesc">环结 · 二十面体 · 光的矩阵</p>
+</div>
+<div class="scroll-hint">▼ 滚动浏览画廊 ▼</div>
+
+<div class="overlay">
+  <div class="hero-panel"><h1>虚拟画廊</h1><p>滚动漫游 · 五间展厅</p></div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.174.0/build/three.module.js" } }
+</script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/ScrollTrigger.min.js"></script>
+
+<script type="module">
+import * as THREE from 'three';
+const { gsap, ScrollTrigger } = window;
+gsap.registerPlugin(ScrollTrigger);
+
+// ═══ 场景 ═══
+const renderer = new THREE.WebGLRenderer({ canvas:document.getElementById('c'), antialias:true, alpha:true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x000010, 0.00008);
+const camera = new THREE.PerspectiveCamera(55, window.innerWidth/window.innerHeight, 0.1, 200);
+
+// ═══ 地面 ═══
+const floorGeo = new THREE.PlaneGeometry(80, 80);
+const floorMat = new THREE.MeshStandardMaterial({ color:0x111122, metalness:0.9, roughness:0.5 });
+const floor = new THREE.Mesh(floorGeo, floorMat);
+floor.rotation.x = -Math.PI/2;
+floor.position.y = -3;
+floor.receiveShadow = true;
+scene.add(floor);
+
+// 网格线装饰
+const gridHelper = new THREE.PolarGridHelper(30, 64, 40, 128, 0x222244, 0x111122);
+gridHelper.position.y = -2.99;
+scene.add(gridHelper);
+
+// ═══ 环境光 ═══
+const ambient = new THREE.AmbientLight(0x222244, 0.5);
+scene.add(ambient);
+
+// ═══ 展厅灯光系统 ═══
+const roomLights = [];
+for (let i=0; i<5; i++) {
+  const l = new THREE.PointLight(0xffffff, 0, 8);
+  l.position.set((i-2)*6, 1.5, 0);
+  scene.add(l);
+  roomLights.push(l);
+}
+
+// ═══ 展品 1: 大厅中心 — 环结 ═══
+const exhibit1 = new THREE.Mesh(
+  new THREE.TorusKnotGeometry(0.7, 0.18, 128, 32),
+  new THREE.MeshStandardMaterial({ color:0x4ade80, metalness:0.5, roughness:0.2, emissive:0x1a3a1a, emissiveIntensity:0.4 })
+);
+exhibit1.position.set(0, 0.5, 0);
+exhibit1.castShadow = true;
+scene.add(exhibit1);
+
+// ═══ 展品 2: 几何翼 — 二十面体群 ═══
+const exhibit2group = new THREE.Group();
+for (let i=0; i<5; i++) {
+  const ico = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(0.4, 2),
+    new THREE.MeshStandardMaterial({ color:0xf472b6, metalness:0.4, roughness:0.3, emissive:0x2a0a1a, emissiveIntensity:0.3 })
+  );
+  const angle = (i/5)*Math.PI*2;
+  ico.position.set(Math.cos(angle)*1.5, 0, Math.sin(angle)*1.5);
+  ico.castShadow = true;
+  exhibit2group.add(ico);
+}
+exhibit2group.position.set(-8, 0.8, 4);
+scene.add(exhibit2group);
+
+// ═══ 展品 3: 光装置 — 悬浮球体阵 ═══
+const exhibit3group = new THREE.Group();
+for (let i=0; i<12; i++) {
+  const sphere = new THREE.Mesh(
+    new THREE.SphereGeometry(0.15, 16, 16),
+    new THREE.MeshStandardMaterial({ color:0x60a5fa, metalness:0.3, roughness:0.2, emissive:0x60a5fa, emissiveIntensity:0.6 })
+  );
+  sphere.position.set(
+    Math.cos(i*0.9)*2.5, (i-5.5)*0.45, Math.sin(i*0.7)*1.8
+  );
+  exhibit3group.add(sphere);
+}
+exhibit3group.position.set(8, 1.5, -6);
+scene.add(exhibit3group);
+
+// ═══ 展品 4: 雕塑园 — 八面体 + 环 ═══
+const exhibit4group = new THREE.Group();
+const octa = new THREE.Mesh(
+  new THREE.OctahedronGeometry(0.8, 1),
+  new THREE.MeshStandardMaterial({ color:0xfbbf24, metalness:0.7, roughness:0.15, emissive:0x2a1a00, emissiveIntensity:0.4 })
+);
+octa.position.y = 0.5;
+exhibit4group.add(octa);
+
+const ringGeo = new THREE.TorusGeometry(1.2, 0.06, 32, 200);
+const ringMesh = new THREE.Mesh(ringGeo,
+  new THREE.MeshStandardMaterial({ color:0xa78bfa, metalness:0.5, roughness:0.3, emissive:0x1a0a2a, emissiveIntensity:0.6 }));
+ringMesh.rotation.x = Math.PI/2;
+exhibit4group.add(ringMesh);
+
+exhibit4group.position.set(-5, -0.5, -12);
+scene.add(exhibit4group);
+
+// ═══ 展品 5: 终点 — 星光塔 ═══
+const towerGroup = new THREE.Group();
+for (let i=0; i<8; i++) {
+  const box = new THREE.Mesh(
+    new THREE.BoxGeometry(0.3, 0.3, 0.3),
+    new THREE.MeshStandardMaterial({ color:0x4ade80, metalness:0.8, roughness:0.1, emissive:0x1a3a1a, emissiveIntensity:0.5 })
+  );
+  box.position.y = i * 0.7;
+  box.rotation.y = i * 0.4;
+  towerGroup.add(box);
+}
+towerGroup.position.set(0, 0, -18);
+scene.add(towerGroup);
+
+// ═══ 粒子氛围 ═══
+const dustGeo = new THREE.BufferGeometry();
+const dustPos = new Float32Array(500*3);
+for (let i=0; i<500; i++) {
+  dustPos[i*3] = (Math.random()-0.5)*30;
+  dustPos[i*3+1] = (Math.random()-0.5)*10;
+  dustPos[i*3+2] = (Math.random()-0.5)*25;
+}
+dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+const dustMat = new THREE.PointsMaterial({ size:0.03, color:0x8888cc, blending:THREE.AdditiveBlending, depthWrite:false });
+scene.add(new THREE.Points(dustGeo, dustMat));
+
+// ═══ 相机路径关键帧 ═══
+const camKeyframes = [
+  { pos:[0, 1.5, 6],   look:[0, 0.3, 0] },    // 大厅 — 环结
+  { pos:[2, 1.2, 4],   look:[-0.5, 0.3, 0.5] }, // 环结特写
+  { pos:[-6, 1, 6],    look:[-8, 0.8, 4] },    // 几何翼
+  { pos:[-8, 1.5, 3],  look:[-8, 0.8, 5] },    // 几何翼近景
+  { pos:[0, 1, 0],     look:[8, 1.5, -6] },     // 光装置远景
+  { pos:[6, 2, -4],    look:[8, 1.5, -6] },     // 光装置近景
+  { pos:[0, 0, -8],    look:[-5, -0.3, -12] },  // 雕塑园
+  { pos:[-4, 0.5, -10],look:[-5, -0.2, -12] },  // 雕塑园近景
+  { pos:[2, 0, -16],   look:[0, 0.5, -18] },    // 星光塔
+  { pos:[0, 1.5, -16], look:[0, 0.5, -18] },    // 星光塔正面
+];
+
+// ═══ UI ═══
+const roomLabel = document.getElementById('roomLabel');
+const infoTitle = document.getElementById('infoTitle');
+const infoDesc  = document.getElementById('infoDesc');
+const infoCard  = document.getElementById('infoCard');
+const roomInfo = [
+  { name:'大厅', title:'环结中心装置', desc:'Torus Knot · emissive 脉动 · 旋转展示' },
+  { name:'几何翼', title:'二十面体群', desc:'5 个 Icosahedron · 环形排列 · stagger 旋转' },
+  { name:'光装置', title:'悬浮球体阵', desc:'12 个发光球体 · 螺旋悬浮 · emissive 矩阵' },
+  { name:'雕塑园', title:'八面体与光环', desc:'Octahedron · Torus 光环 · 金属质感' },
+  { name:'终章', title:'星光塔', desc:'8 层 BoxGeometry 堆叠 · 旋转递增' },
+];
+
+// ═══ Master Timeline（不 pin body，手动驱动进度）═══
+const master = gsap.timeline({ paused: true });
+
+ScrollTrigger.create({
+  trigger: document.body,
+  start: 'top top',
+  end: '+=6000',
+  scrub: true,
+  onUpdate(self) {
+    master.progress(self.progress);
+    const p = self.progress;
+    const idx = Math.min(Math.floor(p * 5), 4);
+    roomLabel.textContent = roomInfo[idx].name;
+    infoTitle.textContent = roomInfo[idx].title;
+    infoDesc.textContent = roomInfo[idx].desc;
+    const seg = (p*5) % 1;
+    infoCard.style.opacity = seg > 0.15 && seg < 0.85 ? 1 : 0.3;
+  }
+});
+
+// 相机路径
+camKeyframes.forEach((kf, i) => {
+  const t = i / (camKeyframes.length - 1) * 0.85 + 0.05;
+  if (i < camKeyframes.length - 1) {
+    master.to(camera.position, { x:kf.pos[0], y:kf.pos[1], z:kf.pos[2], duration:0.001, ease:'power2.inOut' }, t);
+  }
+});
+
+// 展品自转
+master.to(exhibit1.rotation, { y:Math.PI*4, duration:0.5, ease:'none' }, 0);
+master.to(exhibit1.rotation, { y:Math.PI*8, duration:0.5, ease:'none' }, 0.5);
+master.to(exhibit2group.rotation, { y:Math.PI*3, duration:0.3 }, 0.2);
+master.to(exhibit3group.rotation, { y:-Math.PI*2, duration:0.3 }, 0.4);
+master.to(exhibit4group.rotation, { y:Math.PI*3, duration:0.25 }, 0.6);
+master.to(towerGroup.rotation, { y:Math.PI*4, duration:0.25 }, 0.8);
+
+// 展品缩放脉冲（近距离时放大）
+master.to(exhibit1.scale, { x:1.3, y:1.3, z:1.3, duration:0.015 }, 0.08);
+master.to(exhibit1.scale, { x:1, y:1, z:1, duration:0.015 }, 0.12);
+master.to(exhibit2group.scale, { x:1.25, y:1.25, z:1.25, duration:0.015 }, 0.28);
+master.to(exhibit2group.scale, { x:1, y:1, z:1, duration:0.015 }, 0.33);
+master.to(exhibit3group.scale, { x:1.3, y:1.3, z:1.3, duration:0.015 }, 0.49);
+master.to(exhibit3group.scale, { x:1, y:1, z:1, duration:0.015 }, 0.54);
+master.to(exhibit4group.scale, { x:1.2, y:1.2, z:1.2, duration:0.015 }, 0.68);
+master.to(exhibit4group.scale, { x:1, y:1, z:1, duration:0.015 }, 0.73);
+master.to(towerGroup.scale, { x:1.15, y:1.15, z:1.15, duration:0.015 }, 0.88);
+master.to(towerGroup.scale, { x:1, y:1, z:1, duration:0.015 }, 0.93);
+
+// 灯光——每间展厅切换主灯
+master.to(roomLights[0], { intensity:4, color:new THREE.Color(0x4ade80), duration:0.02 }, 0.02);
+master.to(roomLights[0], { intensity:0, duration:0.02 }, 0.18);
+master.to(roomLights[1], { intensity:3, color:new THREE.Color(0xf472b6), duration:0.02 }, 0.22);
+master.to(roomLights[1], { intensity:0, duration:0.02 }, 0.38);
+master.to(roomLights[2], { intensity:4, color:new THREE.Color(0x60a5fa), duration:0.02 }, 0.42);
+master.to(roomLights[2], { intensity:0, duration:0.02 }, 0.58);
+master.to(roomLights[3], { intensity:3, color:new THREE.Color(0xfbbf24), duration:0.02 }, 0.62);
+master.to(roomLights[3], { intensity:0, duration:0.02 }, 0.78);
+master.to(roomLights[4], { intensity:5, color:new THREE.Color(0x4ade80), duration:0.02 }, 0.82);
+master.to(ambient, { intensity:0.8, duration:0.03 }, 0.85);
+master.to(ambient, { intensity:0.3, duration:0.02 }, 0.95);
+
+// 隐藏滚动提示
+master.to(document.querySelector('.scroll-hint'), { opacity:0, duration:0.01 }, 0.05);
+
+// ═══ rAF ═══
+const lookTarget = new THREE.Vector3();
+function animate() {
+  requestAnimationFrame(animate);
+  const progress = master.progress();
+  const seg = progress * 5 % 1;
+  const idx = Math.min(Math.floor(progress * 5), 4);
+  const kfi = Math.floor(progress * (camKeyframes.length-1));
+  const kf = camKeyframes[Math.min(kfi, camKeyframes.length-1)];
+  const lx = kf.look[0], ly = kf.look[1], lz = kf.look[2];
+  lookTarget.lerp(new THREE.Vector3(lx, ly, lz), 0.1);
+  camera.lookAt(lookTarget);
+  renderer.render(scene, camera);
+}
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  ScrollTrigger.refresh();
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scroll Word Highlight</title>
+<style>
+*, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+body { background:#050508; font-family:system-ui; color:#ccc; }
+section { padding:120px 24px; max-width:900px; margin:0 auto; }
+section h2 { font-size:clamp(1.8rem,4vw,2.8rem); margin-bottom:8px; }
+section .sub { color:#666; margin-bottom:56px; }
+
+.highlight-text {
+  font-size:clamp(1.3rem,2.5vw,1.7rem); line-height:2.2; max-width:700px; margin:0 auto;
+}
+.highlight-text .word {
+  display:inline-block; padding:2px 4px; margin:0 1px; border-radius:4px;
+  background:linear-gradient(to right, #4ade80 0%, #4ade80 0%) no-repeat 0 100%;
+  background-size:0% 3px;
+  transition:background-size 0.4s, color 0.4s;
+}
+.highlight-text .word.active {
+  background-size:100% 100%;
+  color:#050508;
+}
+</style>
+</head>
+<body>
+
+<section>
+  <h2 style="color:#4ade80">逐词高亮 · 滚动触发</h2>
+  <p class="sub">每个词在滚入视口时依次点亮，形成阅读引导线</p>
+  <div class="highlight-text" id="hlText"></div>
+</section>
+
+<div style="height:60vh"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/ScrollTrigger.min.js"></script>
+<script>
+const { gsap, ScrollTrigger } = window;
+gsap.registerPlugin(ScrollTrigger);
+
+const hlText = document.getElementById('hlText');
+const paragraph = '每一个 优秀的 动效 背后 都是 对 时间 空间 和 节奏 的 精准 把控 滚动 触发 逐词 高亮 让 阅读 变得 更有 层次 感';
+const words = paragraph.split(/\s+/);
+words.forEach(w => {
+  const span = document.createElement('span');
+  span.className = 'word';
+  span.textContent = w;
+  hlText.appendChild(span);
+});
+
+document.querySelectorAll('.highlight-text .word').forEach((word, i) => {
+  ScrollTrigger.create({
+    trigger: word,
+    start: 'top 85%',
+    onEnter: () => word.classList.add('active'),
+    onLeaveBack: () => word.classList.remove('active')
+  });
+});
+</script>
+</body>
+</html>

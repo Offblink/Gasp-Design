@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stagger Origins</title>
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #06060a;
+  font-family: system-ui, -apple-system, sans-serif;
+  color: #ccc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  gap: 28px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 4px;
+  width: min(600px, 90vw);
+}
+.dot {
+  aspect-ratio: 1;
+  border-radius: 6px;
+  background: #1a1a2e;
+  will-change: background;
+}
+.controls {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.controls button {
+  padding: 8px 18px;
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 8px;
+  background: rgba(255,255,255,0.05);
+  color: #aaa;
+  cursor: pointer;
+  font-size: 0.85rem;
+  transition: all 0.2s;
+}
+.controls button:hover {
+  background: rgba(255,255,255,0.1);
+  color: #fff;
+}
+.controls button:active {
+  background: rgba(74,222,128,0.15);
+  border-color: #4ade80;
+  color: #4ade80;
+}
+</style>
+</head>
+<body>
+<div class="grid" id="dotGrid"></div>
+<div class="controls">
+  <button data-from="start">start</button>
+  <button data-from="center">center</button>
+  <button data-from="end">end</button>
+  <button data-from="edges">edges</button>
+  <button data-from="random">random</button>
+  <button data-from="index0">index=0</button>
+  <button data-from="grid60">grid[6,0]</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.7/gsap.min.js"></script>
+<script>
+const grid = document.getElementById('dotGrid');
+const COLS = 12;
+const ROWS = 8;
+const TOTAL = COLS * ROWS;
+
+// Build grid
+for (let i = 0; i < TOTAL; i++) {
+  const dot = document.createElement('div');
+  dot.className = 'dot';
+  grid.appendChild(dot);
+}
+
+const dots = document.querySelectorAll('.dot');
+
+function animateDots(from) {
+  // Reset
+  gsap.set(dots, { background: '#1a1a2e' });
+
+  gsap.to(dots, {
+    background: '#4ade80',
+    duration: 0.3,
+    ease: 'power2.out',
+    stagger: {
+      each: 0.015,
+      from: from
+    }
+  });
+}
+
+document.querySelectorAll('.controls button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const from = btn.dataset.from;
+
+    switch (from) {
+      case 'start':
+        animateDots('start');
+        break;
+      case 'center':
+        animateDots('center');
+        break;
+      case 'end':
+        animateDots('end');
+        break;
+      case 'edges':
+        animateDots('edges');
+        break;
+      case 'random':
+        animateDots('random');
+        break;
+      case 'index0':
+        animateDots(0);
+        break;
+      case 'grid60':
+        animateDots({ grid: [6, 0] });
+        break;
+    }
+  });
+});
+
+// Initial animation
+animateDots('start');
+</script>
+</body>
+</html>

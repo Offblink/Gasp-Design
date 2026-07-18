@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GSAP 高级动效</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#050508; color:#e0e0e0; font-family:system-ui; }
+h2 { font-size:clamp(1.8rem,4vw,3rem); margin-bottom:12px; }
+.sub { color:#666; margin-bottom:48px; }
+
+section { padding:120px 24px; max-width:1100px; margin:0 auto; }
+
+/* ── SplitText ── */
+.split-demo { text-align:center; padding:160px 24px; }
+.split-demo .line { font-size:clamp(2rem,6vw,5rem); font-weight:900; line-height:1.2; overflow:hidden; }
+.split-demo .line .char { display:inline-block; }
+
+/* ── MotionPath ── */
+.path-demo { position:relative; height:500px; overflow:hidden; }
+.path-demo svg { width:100%; height:100%; position:absolute; top:0; left:0; }
+.path-demo .orb { width:20px; height:20px; background:#4ade80; border-radius:50%;
+  position:absolute; top:0; left:0; box-shadow:0 0 24px #4ade80; }
+.path-demo .orb:nth-child(2) { background:#f472b6; box-shadow:0 0 24px #f472b6; }
+.path-demo .orb:nth-child(3) { background:#60a5fa; box-shadow:0 0 24px #60a5fa; }
+
+/* ── 3D Card Deck ── */
+.deck-demo { text-align:center; }
+.deck { position:relative; width:260px; height:360px; margin:60px auto 0; perspective:1000px; }
+.deck .card-3d {
+  position:absolute; width:100%; height:100%; border-radius:16px;
+  background:linear-gradient(135deg,#1e1b4b,#312e81); border:1px solid #4338ca;
+  display:flex; align-items:center; justify-content:center; font-size:3rem; font-weight:900;
+  color:#a5b4fc; cursor:grab; user-select:none;
+  box-shadow:0 20px 60px rgba(79,70,229,0.25);
+  transform-style:preserve-3d;
+}
+.deck .card-3d:active { cursor:grabbing; }
+.deck button { margin-top:40px; padding:12px 36px; background:#4ade80; border:none;
+  border-radius:8px; font-size:1rem; cursor:pointer; color:#000; font-weight:600; }
+
+/* ── Image Sequence Scrub ── */
+.seq-demo { height:300vh; position:relative; }
+.seq-sticky { height:100vh; display:flex; align-items:center; justify-content:center;
+  position:sticky; top:0; }
+.seq-canvas-wrap { position:relative; width:min(600px,90vw); aspect-ratio:16/9;
+  border-radius:16px; overflow:hidden; }
+.seq-canvas-wrap canvas { width:100%; height:100%; display:block; }
+.seq-label { position:absolute; bottom:16px; right:16px; background:rgba(0,0,0,0.7);
+  color:#4ade80; padding:4px 12px; border-radius:6px; font-size:0.85rem; font-family:monospace; }
+
+/* ── Elastic Gallery ── */
+.gallery { display:flex; flex-wrap:wrap; gap:12px; justify-content:center; }
+.gallery .tile {
+  width:clamp(140px,20vw,200px); height:clamp(140px,20vw,200px);
+  border-radius:12px; cursor:pointer; position:relative; overflow:hidden;
+}
+.gallery .tile:nth-child(1){background:linear-gradient(135deg,#dc2626,#991b1b);}
+.gallery .tile:nth-child(2){background:linear-gradient(135deg,#2563eb,#1e3a8a);}
+.gallery .tile:nth-child(3){background:linear-gradient(135deg,#ca8a04,#854d0e);}
+.gallery .tile:nth-child(4){background:linear-gradient(135deg,#16a34a,#14532d);}
+.gallery .tile:nth-child(5){background:linear-gradient(135deg,#9333ea,#581c87);}
+.gallery .tile:nth-child(6){background:linear-gradient(135deg,#0891b2,#164e63);}
+
+/* ── Counter ── */
+.counter-demo { text-align:center; padding:160px 24px; }
+.counter { font-size:clamp(4rem,12vw,10rem); font-weight:900; font-variant-numeric:tabular-nums; }
+</style>
+</head>
+<body>
+
+<!-- ═══════ SplitText 逐字揭示 ═══════ -->
+<section class="split-demo">
+  <h2 style="color:#4ade80">SplitText · 逐字动画</h2>
+  <p class="sub">每个字符独立进场，自动回绕行内换行</p>
+  <div class="line" id="split1">每一帧都是精心设计的</div>
+  <div class="line" id="split2">THE MAGIC IS IN THE DETAILS</div>
+</section>
+
+<!-- ═══════ MotionPath 轨道运动 ═══════ -->
+<section>
+  <h2 style="color:#f472b6">MotionPath · 轨道运动</h2>
+  <p class="sub">多个元素沿 SVG 路径运动，交错出发</p>
+  <div class="path-demo" id="pathContainer">
+    <svg viewBox="0 0 1100 500" preserveAspectRatio="none">
+      <path id="track" d="M100,400 C300,100 500,-50 700,300 C900,600 1000,200 1000,200"
+        fill="none" stroke="#333" stroke-width="1" stroke-dasharray="6 4"/>
+    </svg>
+    <div class="orb"></div>
+    <div class="orb"></div>
+    <div class="orb"></div>
+  </div>
+</section>
+
+<!-- ═══════ 3D 卡牌堆 + Draggable ═══════ -->
+<section class="deck-demo">
+  <h2 style="color:#a5b4fc">3D 卡牌 · 拖动 + 物理</h2>
+  <p class="sub">Inertia 惯性、边界吸附、点击展开</p>
+  <div class="deck" id="deck">
+    <div class="card-3d" style="z-index:3">♠</div>
+    <div class="card-3d" style="z-index:2">♥</div>
+    <div class="card-3d" style="z-index:1">♦</div>
+  </div>
+  <button id="dealBtn">重 新 发 牌</button>
+</section>
+
+<!-- ═══════ 滚动驱动 Canvas 序列帧 ═══════ -->
+<section class="seq-demo" id="seqSection">
+  <div class="seq-sticky">
+    <div class="seq-canvas-wrap">
+      <canvas id="seqCanvas"></canvas>
+      <span class="seq-label" id="seqLabel">1 / 60</span>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════ Elastic 弹性画廊 ═══════ -->
+<section>
+  <h2 style="color:#fbbf24">弹性交互 · Elastic Gallery</h2>
+  <p class="sub">hover 放大弹性回弹，点击展开全屏</p>
+  <div class="gallery" id="gallery">
+    <div class="tile"></div><div class="tile"></div><div class="tile"></div>
+    <div class="tile"></div><div class="tile"></div><div class="tile"></div>
+  </div>
+</section>
+
+<!-- ═══════ 数字滚轮 ═══════ -->
+<section class="counter-demo">
+  <h2 style="color:#60a5fa">数字递增 · 滚动触发</h2>
+  <p class="sub">ScrollTrigger 驱动缓动计数，到 9,847,263</p>
+  <div class="counter" id="counter">0</div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/ScrollTrigger.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/MotionPathPlugin.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/Draggable.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/Flip.min.js"></script>
+
+<script>
+const { gsap } = window;
+const { ScrollTrigger, MotionPathPlugin, Draggable, Flip } = window;
+gsap.registerPlugin(ScrollTrigger, MotionPathPlugin, Draggable, Flip);
+
+// ────────────── 1. 逐字动画（手动拆字，无需 SplitText 插件）──────────────
+function splitChars(selector) {
+  const el = document.querySelector(selector);
+  const text = el.textContent;
+  el.innerHTML = '';
+  const chars = [];
+  for (const ch of text) {
+    const span = document.createElement('span');
+    span.className = 'char';
+    span.textContent = ch === ' ' ? '\u00A0' : ch;
+    el.appendChild(span);
+    chars.push(span);
+  }
+  return chars;
+}
+const chars1 = splitChars('#split1');
+const chars2 = splitChars('#split2');
+
+const splitTl = gsap.timeline({
+  scrollTrigger: { trigger:'.split-demo', start:'top 60%', toggleActions:'play none none none' }
+});
+splitTl.from(chars1, { y:80, opacity:0, rotationX:-90, stagger:0.03, duration:0.6, ease:'back.out(1.4)' })
+       .from(chars2, { y:80, opacity:0, rotationX:-90, stagger:0.025, duration:0.6, ease:'back.out(1.4)' }, '-=0.6');
+
+// ────────────── 2. MotionPath ──────────────
+const orbs = gsap.utils.toArray("#pathContainer .orb");
+orbs.forEach((orb, i) => {
+  gsap.to(orb, {
+    motionPath: { path:"#track", align:"#track", alignOrigin:[0.5,0.5] },
+    duration: 4 + i * 0.5,
+    repeat: -1,
+    ease: "none",
+    delay: i * 1.2
+  });
+});
+
+// ────────────── 3. 3D Card Deck ──────────────
+const cards = gsap.utils.toArray("#deck .card-3d");
+const deckEl = document.getElementById("deck");
+
+function resetCards() {
+  cards.forEach((card, i) => {
+    gsap.set(card, { x:0, y:0, rotation:0, zIndex:cards.length-i });
+    Draggable.get(card)?.kill();
+  });
+  setupDraggable();
+}
+
+function setupDraggable() {
+  cards.forEach((card, i) => {
+    Draggable.create(card, {
+      type: "x,y",
+      bounds: deckEl,
+      edgeResistance: 0.85,
+      onPress()   { gsap.to(card, { scale:1.08, zIndex:10, duration:0.2 }); },
+      onRelease() { gsap.to(card, { scale:1, zIndex:cards.length-i, duration:0.3, ease:"elastic.out(1,0.4)" }); },
+      onClick() {
+        const state = Flip.getState(cards);
+        cards.forEach((c, j) => {
+          gsap.set(c, { x:(j-1)*60, y:(j-1)*40, rotation:j*4-4 });
+        });
+        Flip.from(state, { duration:0.6, stagger:0.06, ease:"power3.inOut", absolute:true });
+      }
+    });
+  });
+}
+resetCards();
+
+document.getElementById("dealBtn").addEventListener("click", () => {
+  const state = Flip.getState(cards);
+  cards.forEach((c, i) => {
+    gsap.set(c, { x:gsap.utils.random(-80,80), y:gsap.utils.random(-60,60), rotation:gsap.utils.random(-20,20) });
+  });
+  Flip.from(state, { duration:0.8, ease:"elastic.out(1,0.5)", stagger:0.04, absolute:true,
+    onComplete: resetCards
+  });
+});
+
+// ────────────── 4. Canvas 序列帧 ──────────────
+const canvas = document.getElementById("seqCanvas");
+const ctx = canvas.getContext("2d");
+const w = 1920, h = 1080;
+canvas.width = w; canvas.height = h;
+const text = "SEQUENCE SCRUB — 逐帧滚动";
+
+function drawFrame(t) {
+  ctx.clearRect(0, 0, w, h);
+  const g = ctx.createLinearGradient(0, 0, w, h);
+  g.addColorStop(0, `hsl(${t*120%360}, 30%, 5%)`);
+  g.addColorStop(0.5, `hsl(${(t*120+60)%360}, 25%, 8%)`);
+  g.addColorStop(1, `hsl(${(t*120+120)%360}, 30%, 5%)`);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+
+  for (let i=0; i<6; i++) {
+    const angle = t * Math.PI * 2 * (0.2 + i*0.15) + i;
+    const cx = w/2 + Math.cos(angle) * (200 + Math.sin(t*3+i)*60);
+    const cy = h/2 + Math.sin(angle) * (150 + Math.cos(t*2.5+i)*50);
+    ctx.beginPath();
+    ctx.arc(cx, cy, 8 + i*3, 0, Math.PI*2);
+    ctx.fillStyle = `hsl(${t*180+i*60%360}, 80%, ${50+i*5}%)`;
+    ctx.fill();
+  }
+
+  const progress = Math.floor(t * 60);
+  ctx.fillStyle = "#fff";
+  ctx.font = "bold 120px system-ui";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(progress.toString().padStart(2,"0"), w/2, h/2 - 60);
+
+  ctx.font = "24px monospace";
+  ctx.fillStyle = "#888";
+  ctx.fillText(text, w/2, h/2 + 80);
+
+  ctx.strokeStyle = `rgba(255,255,255,${0.1+Math.sin(t*4)*0.05})`;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(60, 40, w-120, h-80);
+}
+
+drawFrame(0);
+
+ScrollTrigger.create({
+  trigger: "#seqSection",
+  start: "top top",
+  end: "bottom bottom",
+  scrub: true,
+  onUpdate(self) {
+    drawFrame(self.progress);
+    document.getElementById("seqLabel").textContent = `${Math.floor(self.progress*60)} / 60`;
+  }
+});
+
+// ────────────── 5. Elastic Gallery ──────────────
+const tiles = document.querySelectorAll("#gallery .tile");
+tiles.forEach(tile => {
+  tile.addEventListener("mouseenter", () => {
+    gsap.to(tile, { scale:1.15, duration:0.5, ease:"elastic.out(1,0.5)" });
+    gsap.to(tiles, {
+      scale: (i, t) => t === tile ? 1.15 : 0.92,
+      duration: 0.5, ease: "power2.out",
+      overwrite: "auto"
+    });
+  });
+  tile.addEventListener("mouseleave", () => {
+    gsap.to(tiles, { scale:1, duration:0.6, ease:"elastic.out(1,0.4)" });
+  });
+  tile.addEventListener("click", function onTileClick() {
+    const rect = tile.getBoundingClientRect();
+    const isFull = tile.dataset.full === "1";
+    if (isFull) {
+      tile.dataset.full = "0";
+      const back = Flip.getState(tile);
+      gsap.set(tile, { position:"static", width:"", height:"", left:"", top:"", transform:"", zIndex:"" });
+      Flip.from(back, { duration:0.6, ease:"power3.inOut" });
+      return;
+    }
+    tile.dataset.full = "1";
+    const state = Flip.getState(tile);
+    gsap.set(tile, {
+      position:"fixed", left:"50%", top:"50%",
+      width:"80vw", height:"80vh",
+      transform:"translate(-50%,-50%)", zIndex:100
+    });
+    Flip.from(state, { duration:0.7, ease:"power3.inOut" });
+  });
+});
+
+// ────────────── 6. 数字递增 ──────────────
+gsap.fromTo("#counter", { textContent: 0 }, {
+  textContent: 9847263,
+  duration: 3,
+  ease: "power2.out",
+  snap: { textContent: 1 },
+  scrollTrigger: { trigger:".counter-demo", start:"top 70%", toggleActions:"play none none none" }
+});
+
+// ────────────── 全局 resize ──────────────
+window.addEventListener("resize", () => ScrollTrigger.refresh());
+</script>
+</body>
+</html>

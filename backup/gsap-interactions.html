@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GSAP 交互组件</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#08080c; color:#e0e0e0; font-family:system-ui; }
+
+section { padding:120px 24px; }
+section h2 { font-size:clamp(1.8rem,4vw,2.8rem); margin-bottom:8px; }
+section .sub { color:#666; margin-bottom:56px; }
+.container { max-width:1000px; margin:0 auto; }
+
+/* ── 1. Before/After Slider ── */
+.ba-wrap { position:relative; width:100%; max-width:800px; margin:0 auto;
+  aspect-ratio:16/10; border-radius:20px; overflow:hidden; user-select:none; }
+.ba-before, .ba-after { position:absolute; inset:0; display:flex; align-items:center;
+  justify-content:center; font-size:clamp(2rem,4vw,4rem); font-weight:900; }
+.ba-before { background:linear-gradient(135deg,#0f172a,#1e1b4b); color:#818cf8; z-index:1; }
+.ba-after  { background:linear-gradient(135deg,#1a0a2e,#4c1d95); color:#c084fc; }
+.ba-after { clip-path:inset(0 50% 0 0); }
+.ba-handle { position:absolute; top:0; bottom:0; width:4px; background:#fff;
+  left:50%; z-index:3; cursor:ew-resize; transform:translateX(-50%); }
+.ba-handle::after { content:''; position:absolute; top:50%; left:50%;
+  width:48px; height:48px; background:#fff; border-radius:50%;
+  transform:translate(-50%,-50%); box-shadow:0 0 20px rgba(0,0,0,0.4); }
+.ba-handle::before { content:'◀ ▶'; position:absolute; top:50%; left:50%;
+  transform:translate(-50%,-50%); font-size:10px; color:#111; z-index:1; font-weight:900; }
+.ba-label { position:absolute; bottom:20px; font-size:0.9rem; font-weight:600;
+  padding:6px 16px; border-radius:20px; z-index:2; }
+.ba-label.left { left:24px; background:rgba(129,140,248,0.2); color:#a5b4fc; }
+.ba-label.right{ right:24px; background:rgba(192,132,252,0.2); color:#d8b4fe; }
+
+/* ── 2. FLIP Drag-to-Reorder ── */
+.flip-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; max-width:600px; margin:0 auto; }
+.flip-cell { aspect-ratio:1; border-radius:16px; cursor:grab; display:flex;
+  align-items:center; justify-content:center; font-size:2rem; font-weight:900;
+  position:relative; }
+.flip-cell:active { cursor:grabbing; z-index:10; }
+.flip-cell:nth-child(1){ background:linear-gradient(135deg,#dc2626,#991b1b);--h:0}
+.flip-cell:nth-child(2){ background:linear-gradient(135deg,#2563eb,#1e3a8a);--h:220}
+.flip-cell:nth-child(3){ background:linear-gradient(135deg,#ca8a04,#854d0e);--h:45}
+.flip-cell:nth-child(4){ background:linear-gradient(135deg,#16a34a,#14532d);--h:140}
+.flip-cell:nth-child(5){ background:linear-gradient(135deg,#9333ea,#581c87);--h:280}
+.flip-cell:nth-child(6){ background:linear-gradient(135deg,#0891b2,#164e63);--h:190}
+.flip-cell:nth-child(7){ background:linear-gradient(135deg,#ea580c,#9a3412);--h:20}
+.flip-cell:nth-child(8){ background:linear-gradient(135deg,#4f46e5,#312e81);--h:240}
+.flip-btn { display:block; margin:32px auto 0; padding:12px 36px; background:#4ade80;
+  border:none; border-radius:8px; font-size:1rem; font-weight:600; color:#000; cursor:pointer; }
+
+/* ── 3. Gooey Blobs ── */
+.goo-stage { position:relative; width:100%; max-width:700px; height:400px;
+  margin:0 auto; filter:url(#goo); }
+.goo-blob { position:absolute; width:100px; height:100px; border-radius:50%;
+  will-change:transform; }
+.goo-blob:nth-child(1){ background:#4ade80; top:30%; left:20%; }
+.goo-blob:nth-child(2){ background:#f472b6; top:50%; left:50%; }
+.goo-blob:nth-child(3){ background:#60a5fa; top:20%; left:70%; }
+.goo-blob:nth-child(4){ background:#fbbf24; top:60%; left:30%; }
+
+/* ── 4. Scroll Progress Ring ── */
+.progress-section { height:200vh; position:relative; }
+.progress-sticky { height:100vh; display:flex; align-items:center; justify-content:center;
+  position:sticky; top:0; }
+.progress-ring-wrap { position:relative; width:200px; height:200px; }
+.progress-ring-wrap svg { width:100%; height:100%; transform:rotate(-90deg); }
+.progress-ring-wrap .bg { fill:none; stroke:#1a1a2e; stroke-width:8; }
+.progress-ring-wrap .fg { fill:none; stroke:#4ade80; stroke-width:8; stroke-linecap:round;
+  stroke-dasharray:565.48; stroke-dashoffset:565.48; }
+.progress-ring-wrap .pct { position:absolute; inset:0; display:flex;
+  align-items:center; justify-content:center; font-size:2.5rem; font-weight:900; }
+</style>
+</head>
+<body>
+
+<!-- ═══════ 1. Before/After Slider ═══════ -->
+<section>
+  <div class="container">
+    <h2 style="color:#818cf8">Before / After · 拖拽对比</h2>
+    <p class="sub">Draggable 控制 clip-path 分界线，松手弹性回弹</p>
+  </div>
+  <div class="ba-wrap" id="baWrap">
+    <div class="ba-before">BEFORE</div>
+    <div class="ba-after" id="baAfter">AFTER</div>
+    <div class="ba-handle" id="baHandle"></div>
+    <span class="ba-label left">原始</span>
+    <span class="ba-label right">处理后</span>
+  </div>
+</section>
+
+<!-- ═══════ 2. FLIP Drag Reorder ═══════ -->
+<section>
+  <div class="container">
+    <h2 style="color:#c084fc">FLIP · 拖拽排序</h2>
+    <p class="sub">Draggable 拖动 + Flip 无缝过渡，Hue 着色区分</p>
+  </div>
+  <div class="flip-grid" id="flipGrid">
+    <div class="flip-cell" draggable="true">1</div>
+    <div class="flip-cell" draggable="true">2</div>
+    <div class="flip-cell" draggable="true">3</div>
+    <div class="flip-cell" draggable="true">4</div>
+    <div class="flip-cell" draggable="true">5</div>
+    <div class="flip-cell" draggable="true">6</div>
+    <div class="flip-cell" draggable="true">7</div>
+    <div class="flip-cell" draggable="true">8</div>
+  </div>
+  <button class="flip-btn" id="shuffleBtn">随 机 打 乱</button>
+</section>
+
+<!-- ═══════ 3. Gooey Blobs ═══════ -->
+<section>
+  <div class="container">
+    <h2 style="color:#4ade80">Gooey · 粘性形变</h2>
+    <p class="sub">SVG feGaussianBlur + feColorMatrix 滤镜，鼠标靠近时 blob 逃离</p>
+  </div>
+  <svg style="position:absolute;width:0;height:0">
+    <defs>
+      <filter id="goo">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="18" result="blur"/>
+        <feColorMatrix in="blur" mode="matrix"
+          values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9" result="goo"/>
+      </filter>
+    </defs>
+  </svg>
+  <div class="goo-stage" id="gooStage">
+    <div class="goo-blob"></div>
+    <div class="goo-blob"></div>
+    <div class="goo-blob"></div>
+    <div class="goo-blob"></div>
+  </div>
+</section>
+
+<!-- ═══════ 4. Scroll Progress Ring ═══════ -->
+<section class="progress-section" id="progSection">
+  <div class="progress-sticky">
+    <div class="progress-ring-wrap">
+      <svg viewBox="0 0 200 200">
+        <circle class="bg" cx="100" cy="100" r="90"/>
+        <circle class="fg" id="progCircle" cx="100" cy="100" r="90"/>
+      </svg>
+      <div class="pct" id="progPct">0%</div>
+    </div>
+  </div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/ScrollTrigger.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/Draggable.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/Flip.min.js"></script>
+<script>
+const { gsap, ScrollTrigger, Draggable, Flip } = window;
+gsap.registerPlugin(ScrollTrigger, Draggable, Flip);
+
+// ═══════════════════════════════════════════
+// 1. Before/After Slider
+// ═══════════════════════════════════════════
+const baWrap = document.getElementById('baWrap');
+const baAfter = document.getElementById('baAfter');
+const baHandle = document.getElementById('baHandle');
+
+Draggable.create(baHandle, {
+  type: 'x',
+  bounds: baWrap,
+  edgeResistance: 0.85,
+  onDrag() {
+    const pct = (this.x / baWrap.offsetWidth * 100).toFixed(1);
+    baAfter.style.clipPath = `inset(0 ${100-pct}% 0 0)`;
+  },
+  onDragEnd() {
+    const edge = this.x / baWrap.offsetWidth;
+    let snapX;
+    if (edge < 0.15) snapX = 0;
+    else if (edge > 0.85) snapX = baWrap.offsetWidth;
+    else snapX = this.x;
+    gsap.to(baHandle, { x: snapX, duration: 0.35, ease: 'power2.out',
+      onUpdate() {
+        baAfter.style.clipPath = `inset(0 ${100 - (gsap.getProperty(baHandle,'x') / baWrap.offsetWidth * 100).toFixed(1)}% 0 0)`;
+      }
+    });
+  }
+});
+// init
+baAfter.style.clipPath = 'inset(0 50% 0 0)';
+
+// ═══════════════════════════════════════════
+// 2. FLIP Drag-to-Reorder
+// ═══════════════════════════════════════════
+const grid = document.getElementById('flipGrid');
+let cells = [...grid.querySelectorAll('.flip-cell')];
+let dragCell = null;
+let dragIdx = -1;
+
+function updateCells() {
+  cells = [...grid.querySelectorAll('.flip-cell')];
+  cells.forEach((c, i) => { c.textContent = i + 1; });
+}
+
+cells.forEach((cell, i) => {
+  Draggable.create(cell, {
+    type: 'x,y',
+    onPress() {
+      dragCell = this.target;
+      dragIdx = cells.indexOf(dragCell);
+      gsap.to(dragCell, { scale: 1.15, zIndex: 20, duration: 0.2 });
+    },
+    onDrag() {
+      const cx = this.x + dragCell.offsetWidth / 2;
+      const cy = this.y + dragCell.offsetHeight / 2;
+      const hovered = cells.find(c => {
+        if (c === dragCell) return false;
+        const r = c.getBoundingClientRect();
+        return cx > r.left && cx < r.right && cy > r.top && cy < r.bottom;
+      });
+      if (hovered) {
+        const hi = cells.indexOf(hovered);
+        const state = Flip.getState(cells);
+        if (hi < dragIdx) {
+          grid.insertBefore(dragCell, hovered);
+        } else {
+          grid.insertBefore(dragCell, hovered.nextSibling);
+        }
+        updateCells();
+        dragIdx = cells.indexOf(dragCell);
+        Flip.from(state, { duration: 0.3, ease: 'power2.inOut', absolute: true, scale: true });
+      }
+    },
+    onDragEnd() {
+      gsap.to(dragCell, { x: 0, y: 0, scale: 1, zIndex: 1, duration: 0.4, ease: 'elastic.out(1,0.5)' });
+      dragCell = null;
+      dragIdx = -1;
+    }
+  });
+});
+
+document.getElementById('shuffleBtn').addEventListener('click', () => {
+  const state = Flip.getState(cells);
+  const shuffled = [...cells].sort(() => Math.random() - 0.5);
+  shuffled.forEach(c => grid.appendChild(c));
+  updateCells();
+  Flip.from(state, { duration: 0.6, ease: 'power3.inOut', stagger: 0.04, absolute: true, scale: true });
+});
+
+// ═══════════════════════════════════════════
+// 3. Gooey Blobs — 鼠标靠近时逃离
+// ═══════════════════════════════════════════
+const gooStage = document.getElementById('gooStage');
+const blobs = document.querySelectorAll('.goo-blob');
+const blobData = [];
+
+blobs.forEach((blob, i) => {
+  const r = gooStage.getBoundingClientRect();
+  const bx = r.left + r.width * [0.2, 0.5, 0.7, 0.3][i];
+  const by = r.top + r.height * [0.3, 0.5, 0.2, 0.6][i];
+  blobData.push({ el: blob, homeX: bx, homeY: by, x: bx, y: by });
+});
+
+// 自动漂浮动画
+blobData.forEach((bd, i) => {
+  gsap.to(bd.el, {
+    x: () => gsap.utils.random(-40, 40),
+    y: () => gsap.utils.random(-40, 40),
+    duration: 2 + i * 0.7,
+    repeat: -1,
+    yoyo: true,
+    ease: 'sine.inOut',
+    overwrite: 'auto'
+  });
+});
+
+// 鼠标排斥
+gooStage.addEventListener('mousemove', e => {
+  blobData.forEach(bd => {
+    const dx = e.clientX - bd.x;
+    const dy = e.clientY - bd.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist < 150) {
+      const angle = Math.atan2(dy, dx);
+      const push = (150 - dist) * 0.8;
+      gsap.to(bd.el, {
+        x: -Math.cos(angle) * push,
+        y: -Math.sin(angle) * push,
+        duration: 0.3,
+        overwrite: 'auto'
+      });
+    }
+  });
+});
+
+// ═══════════════════════════════════════════
+// 4. Scroll Progress Ring
+// ═══════════════════════════════════════════
+const progCircle = document.getElementById('progCircle');
+const progPct = document.getElementById('progPct');
+const circumference = 2 * Math.PI * 90; // ~565.48
+
+ScrollTrigger.create({
+  trigger: '#progSection',
+  start: 'top top',
+  end: 'bottom bottom',
+  scrub: true,
+  onUpdate(self) {
+    const pct = Math.round(self.progress * 100);
+    const offset = circumference * (1 - self.progress);
+    progCircle.style.strokeDashoffset = offset;
+    progPct.textContent = `${pct}%`;
+
+    // 颜色渐变: 绿→黄→红
+    const h = 120 - self.progress * 120;
+    progCircle.style.stroke = `hsl(${h}, 70%, 55%)`;
+  }
+});
+
+// ═══════════════════════════════════════════
+window.addEventListener('resize', () => ScrollTrigger.refresh());
+</script>
+</body>
+</html>

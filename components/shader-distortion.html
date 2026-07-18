@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>着色器扭曲 — Custom ShaderMaterial Noise Displacement</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#000; color:#fff; font-family:system-ui; overflow-x:hidden; }
+
+canvas { position:fixed; top:0; left:0; z-index:0; }
+
+.overlay { position:relative; z-index:1; pointer-events:none; }
+.panel { height:100vh; display:flex; align-items:center; justify-content:center;
+  flex-direction:column; gap:12px; }
+.panel h2 { font-size:clamp(2rem,5vw,4rem); font-weight:900;
+  text-shadow:0 0 80px rgba(0,0,0,0.9); }
+.panel p  { font-size:1rem; color:#aaa; max-width:500px; text-align:center;
+  text-shadow:0 0 40px rgba(0,0,0,0.9); }
+
+.top-label { position:fixed; top:24px; left:50%; transform:translateX(-50%);
+  z-index:10; font-size:0.85rem; color:#4ade80; font-family:monospace;
+  background:rgba(0,0,0,0.7); padding:6px 16px; border-radius:20px; pointer-events:none; }
+
+.controls { position:fixed; bottom:24px; left:50%; transform:translateX(-50%);
+  z-index:10; display:flex; gap:12px; }
+.controls button { background:rgba(255,255,255,0.1); border:1px solid rgba(255,255,255,0.2);
+  color:#fff; padding:8px 18px; border-radius:20px; cursor:pointer; font-size:0.8rem;
+  transition:background 0.2s; }
+.controls button:hover { background:rgba(255,255,255,0.2); }
+.controls button.active { background:rgba(74,222,128,0.3); border-color:#4ade80; }
+
+.scroll-container { height:400vh; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div class="top-label">着色器扭曲</div>
+
+<div class="controls">
+  <button id="btnWireframe" class="active">Solid</button>
+</div>
+
+<div class="overlay">
+  <div class="scroll-container">
+    <div class="panel"><h2>Shader Distortion</h2><p>3D Hash Noise 顶点位移 — uNoise = 0</p></div>
+    <div class="panel"><h2>Peak Distortion</h2><p>uNoise → 1.5，颜色从绿渐变到粉</p></div>
+    <div class="panel"><h2>Color Shift</h2><p>uColor1→蓝, uColor2→金</p></div>
+    <div class="panel"><h2>Return</h2><p>uNoise → 0，颜色回到绿色</p></div>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.174.0/build/three.module.js" } }
+</script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/ScrollTrigger.min.js"></script>
+
+<script type="module">
+import * as THREE from 'three';
+const { gsap, ScrollTrigger } = window;
+gsap.registerPlugin(ScrollTrigger);
+
+// ── 场景初始化 ──
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(55, window.innerWidth/window.innerHeight, 0.1, 200);
+camera.position.set(0, 0, 6);
+camera.lookAt(0, 0, 0);
+
+// ── 粒子背景 ──
+const starGeo = new THREE.BufferGeometry();
+const starCount = 400;
+const starArr = new Float32Array(starCount*3);
+for (let i=0; i<starCount; i++) {
+  starArr[i*3] = (Math.random()-0.5)*30;
+  starArr[i*3+1] = (Math.random()-0.5)*20;
+  starArr[i*3+2] = (Math.random()-0.5)*15 - 3;
+}
+starGeo.setAttribute('position', new THREE.BufferAttribute(starArr, 3));
+const starMat = new THREE.PointsMaterial({ size:0.03, color:0x8888cc, blending:THREE.AdditiveBlending, depthWrite:false });
+scene.add(new THREE.Points(starGeo, starMat));
+
+// ── 着色器球体 ──
+const shaderGeo = new THREE.SphereGeometry(1.4, 64, 64);
+const shaderMat = new THREE.ShaderMaterial({
+  uniforms: {
+    uNoise:  { value: 0 },
+    uColor1: { value: new THREE.Color(0x4ade80) },
+    uColor2: { value: new THREE.Color(0xf472b6) },
+    uTime:   { value: 0 }
+  },
+  vertexShader: /*glsl*/`
+    varying vec3 vPos;
+    varying vec3 vNormal;
+    varying float vDistort;
+    uniform float uNoise;
+    uniform float uTime;
+
+    float hash(vec3 p) {
+      return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
+    }
+
+    float noise(vec3 p) {
+      vec3 i = floor(p);
+      vec3 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(
+        mix(mix(hash(i), hash(i+vec3(1,0,0)), f.x),
+            mix(hash(i+vec3(0,1,0)), hash(i+vec3(1,1,0)), f.x), f.y),
+        mix(mix(hash(i+vec3(0,0,1)), hash(i+vec3(1,0,1)), f.x),
+            mix(hash(i+vec3(0,1,1)), hash(i+vec3(1,1,1)), f.x), f.y),
+        f.z
+      );
+    }
+
+    void main() {
+      vec3 p = position;
+      float n = noise(p * 2.5 + uTime * 0.3);
+      float d = n * uNoise;
+      vec3 newPos = p + normal * d * 0.6;
+      vPos = newPos;
+      vNormal = normalMatrix * normal;
+      vDistort = d;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(newPos, 1.0);
+    }
+  `,
+  fragmentShader: /*glsl*/`
+    varying vec3 vPos;
+    varying vec3 vNormal;
+    varying float vDistort;
+    uniform vec3 uColor1;
+    uniform vec3 uColor2;
+
+    void main() {
+      float f = abs(vDistort) * 2.0;
+      vec3 col = mix(uColor1, uColor2, f);
+      float light = max(0.3, dot(normalize(vNormal), vec3(0.5, 0.8, 0.3)));
+      gl_FragColor = vec4(col * light, 1.0);
+    }
+  `,
+  wireframe: false
+});
+const shaderMesh = new THREE.Mesh(shaderGeo, shaderMat);
+scene.add(shaderMesh);
+
+// ── 线框切换按钮 ──
+const btnWireframe = document.getElementById('btnWireframe');
+let wireframeOn = false;
+btnWireframe.addEventListener('click', () => {
+  wireframeOn = !wireframeOn;
+  shaderMat.wireframe = wireframeOn;
+  btnWireframe.textContent = wireframeOn ? 'Wireframe' : 'Solid';
+  btnWireframe.classList.toggle('active', !wireframeOn);
+});
+
+// ── 滚动时间线 ──
+const tl = gsap.timeline({
+  scrollTrigger: {
+    trigger: '.scroll-container',
+    start: 'top top',
+    end: 'bottom bottom',
+    scrub: true,
+    pin: true,
+    onUpdate() {
+      shaderMat.uniforms.uTime.value = performance.now() * 0.001;
+    }
+  }
+});
+
+// Section 0-0.25: uNoise 0 → 1.5
+tl.to(shaderMat.uniforms.uNoise, { value: 1.5, duration: 0.25, ease: 'power2.in' }, 0);
+// Section 0.25-0.5: color shift
+tl.to(shaderMat.uniforms.uColor1, { value: new THREE.Color(0x60a5fa), duration: 0.25 }, 0.25);
+tl.to(shaderMat.uniforms.uColor2, { value: new THREE.Color(0xfbbf24), duration: 0.25 }, 0.25);
+// Section 0.5-0.75: colors shift back, uNoise stays high then drops
+tl.to(shaderMat.uniforms.uColor1, { value: new THREE.Color(0x4ade80), duration: 0.15 }, 0.5);
+tl.to(shaderMat.uniforms.uColor2, { value: new THREE.Color(0xf472b6), duration: 0.15 }, 0.5);
+tl.to(shaderMat.uniforms.uNoise, { value: 0, duration: 0.25, ease: 'power2.out' }, 0.5);
+
+// ── rAF ──
+function animate() {
+  requestAnimationFrame(animate);
+  renderer.render(scene, camera);
+}
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  ScrollTrigger.refresh();
+});
+</script>
+</body>
+</html>

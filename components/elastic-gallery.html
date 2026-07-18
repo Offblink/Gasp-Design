@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Elastic Gallery - FLIP Expand</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #050508;
+    color: #fff;
+    font-family: "Helvetica Neue", sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+  }
+  .gallery {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    width: min(700px, 90vw);
+    justify-content: center;
+    padding: 20px;
+  }
+  .tile {
+    width: 200px;
+    height: 200px;
+    border-radius: 16px;
+    cursor: pointer;
+    will-change: transform;
+    transition: none;
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    padding: 16px;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    color: rgba(255,255,255,0.8);
+  }
+  .tile:nth-child(1) { background: linear-gradient(135deg, #f12711, #f5af19); }
+  .tile:nth-child(2) { background: linear-gradient(135deg, #667eea, #764ba2); }
+  .tile:nth-child(3) { background: linear-gradient(135deg, #11998e, #38ef7d); }
+  .tile:nth-child(4) { background: linear-gradient(135deg, #fc466b, #3f5efb); }
+  .tile:nth-child(5) { background: linear-gradient(135deg, #f093fb, #f5576c); }
+  .tile:nth-child(6) { background: linear-gradient(135deg, #4facfe, #00f2fe); }
+
+  .tile.expanded {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    width: 80vw;
+    height: 80vh;
+    z-index: 100;
+    border-radius: 24px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2rem;
+  }
+  .tile-label {
+    pointer-events: none;
+  }
+  .expanded .tile-label {
+    font-size: 2.5rem;
+  }
+</style>
+</head>
+<body>
+
+<div class="gallery" id="gallery">
+  <div class="tile" data-label="01"><span class="tile-label">01</span></div>
+  <div class="tile" data-label="02"><span class="tile-label">02</span></div>
+  <div class="tile" data-label="03"><span class="tile-label">03</span></div>
+  <div class="tile" data-label="04"><span class="tile-label">04</span></div>
+  <div class="tile" data-label="05"><span class="tile-label">05</span></div>
+  <div class="tile" data-label="06"><span class="tile-label">06</span></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.7/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.7/Flip.min.js"></script>
+<script>
+gsap.registerPlugin(Flip);
+
+const tiles = gsap.utils.toArray('.tile');
+let expandedTile = null;
+
+// Hover: elastic scale
+tiles.forEach(tile => {
+  tile.addEventListener('mouseenter', () => {
+    if (tile === expandedTile) return;
+    tiles.forEach(t => {
+      if (t !== expandedTile) {
+        const scale = t === tile ? 1.15 : 0.92;
+        gsap.to(t, { scale, duration: 0.5, ease: "elastic.out(1, 0.5)", overwrite: "auto" });
+      }
+    });
+  });
+
+  tile.addEventListener('mouseleave', () => {
+    if (tile === expandedTile) return;
+    tiles.forEach(t => {
+      if (t !== expandedTile) {
+        gsap.to(t, { scale: 1, duration: 0.5, ease: "elastic.out(1, 0.5)", overwrite: "auto" });
+      }
+    });
+  });
+});
+
+// Click: FLIP expand / collapse
+document.getElementById('gallery').addEventListener('click', (e) => {
+  const tile = e.target.closest('.tile');
+  if (!tile) return;
+
+  if (expandedTile === tile) {
+    // Collapse back
+    const state = Flip.getState(expandedTile);
+    expandedTile.classList.remove('expanded');
+    expandedTile.style.width = '';
+    expandedTile.style.height = '';
+    expandedTile.style.position = '';
+    expandedTile.style.top = '';
+    expandedTile.style.left = '';
+    expandedTile.style.zIndex = '';
+    expandedTile.style.borderRadius = '';
+    expandedTile = null;
+
+    // Reset all tiles
+    gsap.set(tiles, { scale: 1 });
+
+    Flip.from(state, {
+      duration: 0.6,
+      ease: "back.out(1.2)",
+      absolute: true
+    });
+  } else if (!expandedTile) {
+    // Expand this tile
+    expandedTile = tile;
+    const state = Flip.getState(tile);
+    tile.classList.add('expanded');
+    tile.style.transform = 'translate(-50%, -50%)';
+
+    Flip.from(state, {
+      duration: 0.6,
+      ease: "back.out(1.2)",
+      absolute: true
+    });
+  }
+});
+</script>
+</body>
+</html>

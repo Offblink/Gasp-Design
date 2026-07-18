@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Card Stack - Draggable &amp; FLIP</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #050508;
+    color: #fff;
+    font-family: "Helvetica Neue", sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    gap: 3rem;
+  }
+  .deck {
+    position: relative;
+    width: 360px;
+    height: 520px;
+    margin: 0 auto;
+    touch-action: none;
+  }
+  .card {
+    position: absolute;
+    width: 260px;
+    height: 360px;
+    border-radius: 18px;
+    cursor: grab;
+    user-select: none;
+    will-change: transform;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.4rem;
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: #fff;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.3);
+  }
+  .card:active { cursor: grabbing; }
+  .card.dragging { cursor: grabbing; }
+  .card:nth-child(1) {
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    top: 20px; left: 10px;
+    z-index: 3;
+  }
+  .card:nth-child(2) {
+    background: linear-gradient(135deg, #f093fb, #f5576c);
+    top: 40px; left: 30px;
+    z-index: 2;
+  }
+  .card:nth-child(3) {
+    background: linear-gradient(135deg, #4facfe, #00f2fe);
+    top: 60px; left: 50px;
+    z-index: 1;
+  }
+  .btn {
+    padding: 14px 36px;
+    border: 1px solid rgba(255,255,255,0.25);
+    border-radius: 50px;
+    background: transparent;
+    color: #fff;
+    font-size: 16px;
+    letter-spacing: 2px;
+    cursor: pointer;
+    transition: background 0.3s, border-color 0.3s;
+  }
+  .btn:hover {
+    background: rgba(255,255,255,0.08);
+    border-color: rgba(255,255,255,0.5);
+  }
+</style>
+</head>
+<body>
+
+<div class="deck" id="deck">
+  <div class="card" id="card1">ACE ♠</div>
+  <div class="card" id="card2">KING ♥</div>
+  <div class="card" id="card3">QUEEN ♦</div>
+</div>
+
+<button class="btn" id="reshuffle">重新发牌</button>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.7/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.7/Draggable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.7/Flip.min.js"></script>
+<script>
+gsap.registerPlugin(Draggable, Flip);
+
+const deck = document.getElementById('deck');
+const cards = gsap.utils.toArray('.card');
+let isSpread = false;
+
+// Draggable setup
+cards.forEach(card => {
+  Draggable.create(card, {
+    type: "x,y",
+    bounds: deck,
+    edgeResistance: 0.85,
+    onPress() {
+      gsap.to(this.target, { scale: 1.08, zIndex: 10, duration: 0.25, overwrite: "auto" });
+    },
+    onRelease() {
+      gsap.to(this.target, { x: 0, y: 0, scale: 1, zIndex: parseInt(this.target.style.zIndex || 3), duration: 0.6, ease: "elastic.out(1, 0.4)", overwrite: "auto" });
+    }
+  });
+});
+
+// Click to spread / collapse
+deck.addEventListener('click', (e) => {
+  const card = e.target.closest('.card');
+  if (!card) return;
+  // Don't toggle if we just dragged
+  if (card._dragging) { card._dragging = false; return; }
+
+  const state = Flip.getState(cards);
+
+  if (isSpread) {
+    // Collapse back to stack
+    cards.forEach((c, i) => {
+      c.style.top = (20 + i * 20) + 'px';
+      c.style.left = (10 + i * 20) + 'px';
+    });
+  } else {
+    // Spread
+    const positions = [
+      { top: 10, left: 10 },
+      { top: 10, left: 300 },
+      { top: 280, left: 155 },
+    ];
+    cards.forEach((c, i) => {
+      c.style.top = positions[i].top + 'px';
+      c.style.left = positions[i].left + 'px';
+    });
+  }
+
+  Flip.from(state, {
+    duration: 0.6,
+    ease: "back.out(1.2)",
+    absolute: true
+  });
+
+  isSpread = !isSpread;
+});
+
+// Mark drag to suppress click toggle
+cards.forEach(card => {
+  card.addEventListener('pointerdown', () => { card._dragging = false; });
+  card.addEventListener('pointermove', () => { card._dragging = true; });
+});
+
+// Reshuffle
+document.getElementById('reshuffle').addEventListener('click', () => {
+  if (!isSpread) {
+    // Shuffle stacked positions
+    const state = Flip.getState(cards);
+    const offsets = [
+      [20, 10], [40, 30], [60, 50]
+    ];
+    // Fisher-Yates shuffle offsets
+    for (let i = offsets.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [offsets[i], offsets[j]] = [offsets[j], offsets[i]];
+    }
+    cards.forEach((c, i) => {
+      c.style.top = offsets[i][0] + 'px';
+      c.style.left = offsets[i][1] + 'px';
+    });
+    Flip.from(state, {
+      duration: 0.5,
+      ease: "power2.inOut",
+      absolute: true
+    });
+  }
+});
+</script>
+</body>
+</html>

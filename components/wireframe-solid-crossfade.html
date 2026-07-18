@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>线框 ↔ 实体</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#000; overflow-x:hidden; font-family:system-ui; }
+canvas { position:fixed; top:0; left:0; }
+.overlay { position:relative; z-index:1; pointer-events:none; }
+.panel { height:100vh; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:12px; }
+.panel h2 { font-size:clamp(2rem,5vw,4rem); font-weight:900; color:#fff; text-shadow:0 0 80px rgba(0,0,0,0.9); }
+.panel p  { font-size:1rem; color:#aaa; max-width:500px; text-align:center; text-shadow:0 0 40px rgba(0,0,0,0.9); }
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<div class="overlay">
+  <div class="panel"><h2>线框 ↔ 实体</h2><p>Icosahedron 双材质交叉淡入淡出</p></div>
+  <div class="panel"><h2>绿色实体</h2><p>#4ade80 · metalness 0.3 · roughness 0.3</p></div>
+  <div class="panel"><h2>粉色线框</h2><p>#f472b6 · wireframe 叠加</p></div>
+  <div class="panel"><h2>融合</h2><p>实体不透明度 1→0→1 · 线框不透明度 0→1→0</p></div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.174.0/build/three.module.js" } }
+</script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/ScrollTrigger.min.js"></script>
+
+<script type="module">
+import * as THREE from 'three';
+const { gsap, ScrollTrigger } = window;
+gsap.registerPlugin(ScrollTrigger);
+
+// Scene
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(50, window.innerWidth/window.innerHeight, 0.1, 200);
+camera.position.set(0, 0, 7);
+camera.lookAt(0, 0, 0);
+
+// Lights
+scene.add(new THREE.AmbientLight(0x334466, 0.6));
+const l1 = new THREE.PointLight(0x4ade80, 60, 20);
+l1.position.set(4, 3, 5);
+scene.add(l1);
+const l2 = new THREE.PointLight(0xf472b6, 40, 15);
+l2.position.set(-4, -2, 3);
+scene.add(l2);
+
+// Icosahedron with dual materials
+const dualGeo = new THREE.IcosahedronGeometry(1.6, 3);
+const solidMat = new THREE.MeshStandardMaterial({ color:0x4ade80, metalness:0.3, roughness:0.3, transparent:true, opacity:1 });
+const wireMat = new THREE.MeshStandardMaterial({ color:0xf472b6, metalness:0.6, roughness:0.2, wireframe:true, transparent:true, opacity:0 });
+const dualMesh = new THREE.Mesh(dualGeo, solidMat);
+const wireOverlay = new THREE.Mesh(dualGeo, wireMat);
+dualMesh.add(wireOverlay);
+scene.add(dualMesh);
+
+// Stars
+const starGeo = new THREE.BufferGeometry();
+const starPos = new Float32Array(400*3);
+for (let i=0; i<400; i++) {
+  starPos[i*3] = (Math.random()-0.5)*30;
+  starPos[i*3+1] = (Math.random()-0.5)*20;
+  starPos[i*3+2] = (Math.random()-0.5)*15 - 3;
+}
+starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ size:0.03, color:0x8888cc, blending:THREE.AdditiveBlending, depthWrite:false })));
+
+// Scroll timeline
+const tl = gsap.timeline({
+  scrollTrigger: {
+    trigger: 'body',
+    start: 'top top',
+    end: 'bottom bottom',
+    scrub: true,
+    pin: true,
+  }
+});
+
+// Rotation throughout
+tl.to(dualMesh.rotation, { y:Math.PI*4, x:Math.PI*0.5, duration:1, ease:'none' }, 0);
+
+// Solid 1→0→1, Wireframe 0→1→0
+tl.to(solidMat, { opacity:0, duration:0.1 }, 0.25);
+tl.to(wireMat, { opacity:1, duration:0.1 }, 0.25);
+tl.to(solidMat, { opacity:1, duration:0.1 }, 0.65);
+tl.to(wireMat, { opacity:0, duration:0.1 }, 0.65);
+
+// Animate
+function animate() {
+  requestAnimationFrame(animate);
+  camera.lookAt(0, 0, 0);
+  renderer.render(scene, camera);
+}
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  ScrollTrigger.refresh();
+});
+</script>
+</body>
+</html>

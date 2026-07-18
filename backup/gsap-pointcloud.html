@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>点云形态变换</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#000; color:#fff; font-family:system-ui; overflow-x:hidden; }
+canvas { position:fixed; top:0; left:0; z-index:0; }
+.overlay { position:relative; z-index:1; pointer-events:none; }
+.panel { height:100vh; display:flex; align-items:center; justify-content:center;
+  flex-direction:column; gap:12px; }
+.panel h2 { font-size:clamp(2.5rem,6vw,5rem); font-weight:900;
+  text-shadow:0 0 80px rgba(0,0,0,0.95); }
+.panel p { font-size:1.1rem; color:#aaa; max-width:450px; text-align:center;
+  text-shadow:0 0 30px rgba(0,0,0,0.9); }
+.shape-name { position:fixed; bottom:48px; left:50%; transform:translateX(-50%);
+  z-index:10; font-size:clamp(2rem,5vw,4rem); font-weight:900;
+  color:#4ade80; font-family:monospace; text-shadow:0 0 40px rgba(74,222,128,0.5);
+  pointer-events:none; transition:color 0.5s; }
+.progress-dot { position:fixed; top:50%; right:32px; transform:translateY(-50%);
+  z-index:10; display:flex; flex-direction:column; gap:12px; }
+.progress-dot span { width:8px; height:8px; border-radius:50%; background:#333;
+  transition:background 0.3s, transform 0.3s; }
+.progress-dot span.active { background:#4ade80; transform:scale(1.8); }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="shape-name" id="shapeName">球体</div>
+<div class="progress-dot" id="dots"></div>
+
+<div class="overlay">
+  <div class="panel"><h2>点云形态变换</h2><p>3000 个粒子在 6 种形态间平滑过渡</p></div>
+  <div class="panel"><h2>球体 → 立方体</h2><p>Fibonacci 球面采样 → 法向投影到立方体表面</p></div>
+  <div class="panel"><h2>立方体 → 环结</h2><p>顶点映射到 torus knot 参数方程</p></div>
+  <div class="panel"><h2>环结 → "AI"</h2><p>Canvas 渲染文字 → 像素采样 → 粒子坐标</p></div>
+  <div class="panel"><h2>"AI" → "动"</h2><p>字形间粒子迁移，两套坐标线性插值</p></div>
+  <div class="panel"><h2>"动" → 二十面体</h2><p>文字粒子回归几何体</p></div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.174.0/build/three.module.js" } }
+</script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/ScrollTrigger.min.js"></script>
+
+<script type="module">
+import * as THREE from 'three';
+const { gsap, ScrollTrigger } = window;
+gsap.registerPlugin(ScrollTrigger);
+
+// ═══ 场景 ═══
+const renderer = new THREE.WebGLRenderer({ canvas:document.getElementById('c'), antialias:true, alpha:true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(50, window.innerWidth/window.innerHeight, 0.1, 100);
+camera.position.set(0, 0, 6.5);
+
+const ambient = new THREE.AmbientLight(0x334466, 0.4);
+scene.add(ambient);
+const light1 = new THREE.PointLight(0x4ade80, 50, 18);
+light1.position.set(3, 2, 4); scene.add(light1);
+const light2 = new THREE.PointLight(0xf472b6, 40, 15);
+light2.position.set(-3, -1, 3); scene.add(light2);
+const light3 = new THREE.PointLight(0x60a5fa, 30, 12);
+light3.position.set(0, -3, -2); scene.add(light3);
+
+// ═══ 点云 ═══
+const COUNT = 3000;
+const geo = new THREE.BufferGeometry();
+const positions = new Float32Array(COUNT * 3);
+const colors = new Float32Array(COUNT * 3);
+geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+const mat = new THREE.PointsMaterial({
+  size: 0.05, vertexColors: true, blending: THREE.AdditiveBlending,
+  depthWrite: false, transparent: true, opacity: 0.9
+});
+const cloud = new THREE.Points(geo, mat);
+scene.add(cloud);
+
+// ═══ 6 种形态 ═══
+const shapes = [];
+
+// 1. 球体 — Fibonacci 球
+(() => {
+  const s = new Float32Array(COUNT*3);
+  for (let i=0; i<COUNT; i++) {
+    const phi = Math.acos(1 - 2*(i+0.5)/COUNT);
+    const theta = Math.PI*(1+Math.sqrt(5))*i;
+    s[i*3] = 1.8*Math.sin(phi)*Math.cos(theta);
+    s[i*3+1] = 1.8*Math.sin(phi)*Math.sin(theta);
+    s[i*3+2] = 1.8*Math.cos(phi);
+  }
+  shapes.push(s);
+})();
+
+// 2. 立方体
+(() => {
+  const s = new Float32Array(COUNT*3);
+  for (let i=0; i<COUNT; i++) {
+    const phi = Math.acos(1 - 2*(i+0.5)/COUNT);
+    const theta = Math.PI*(1+Math.sqrt(5))*i;
+    const x = Math.sin(phi)*Math.cos(theta), y = Math.sin(phi)*Math.sin(theta), z = Math.cos(phi);
+    const ax=Math.abs(x), ay=Math.abs(y), az=Math.abs(z);
+    const scale = 1.5 / Math.max(ax,ay,az);
+    s[i*3]=x*scale; s[i*3+1]=y*scale; s[i*3+2]=z*scale;
+  }
+  shapes.push(s);
+})();
+
+// 3. 环结
+(() => {
+  const s = new Float32Array(COUNT*3);
+  for (let i=0; i<COUNT; i++) {
+    const phi = Math.acos(1 - 2*(i+0.5)/COUNT);
+    const theta = Math.PI*(1+Math.sqrt(5))*i;
+    const R=1.0, r=0.4, p=3, q=2;
+    const mapped = theta * p + phi * q;
+    s[i*3] = (R+r*Math.cos(mapped))*Math.cos(theta);
+    s[i*3+1] = r*Math.sin(mapped);
+    s[i*3+2] = (R+r*Math.cos(mapped))*Math.sin(theta);
+  }
+  shapes.push(s);
+})();
+
+// 4. "AI" 文字
+(() => {
+  const cvs = document.createElement('canvas'); cvs.width=320; cvs.height=160;
+  const ctx = cvs.getContext('2d');
+  ctx.fillStyle='#fff'; ctx.font='bold 120px system-ui'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText('AI', 160, 80);
+  const data = ctx.getImageData(0,0,320,160);
+  const raw = [];
+  for (let y=0; y<160; y+=2) for (let x=0; x<320; x+=2)
+    if (data.data[(y*320+x)*4+3]>128) raw.push([(x-160)/160*2.8, -(y-80)/160*1.4, (Math.random()-0.5)*0.2]);
+  shapes.push(samplePts(raw, COUNT));
+})();
+
+// 5. "动" 文字
+(() => {
+  const cvs = document.createElement('canvas'); cvs.width=320; cvs.height=160;
+  const ctx = cvs.getContext('2d');
+  ctx.fillStyle='#fff'; ctx.font='bold 120px system-ui'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText('动', 160, 80);
+  const data = ctx.getImageData(0,0,320,160);
+  const raw = [];
+  for (let y=0; y<160; y+=2) for (let x=0; x<320; x+=2)
+    if (data.data[(y*320+x)*4+3]>128) raw.push([(x-160)/160*2.8, -(y-80)/160*1.4, (Math.random()-0.5)*0.2]);
+  shapes.push(samplePts(raw, COUNT));
+})();
+
+// 6. 二十面体
+(() => {
+  const tmpGeo = new THREE.IcosahedronGeometry(1.6, 3);
+  const verts = tmpGeo.attributes.position.array;
+  const s = new Float32Array(COUNT*3);
+  for (let i=0; i<COUNT; i++) {
+    const j = Math.floor(i/COUNT * verts.length/3) * 3;
+    s[i*3]=verts[j]+(Math.random()-0.5)*0.08;
+    s[i*3+1]=verts[j+1]+(Math.random()-0.5)*0.08;
+    s[i*3+2]=verts[j+2]+(Math.random()-0.5)*0.08;
+  }
+  shapes.push(s);
+  tmpGeo.dispose();
+})();
+
+function samplePts(pts, count) {
+  const out = new Float32Array(count*3);
+  const step = Math.max(1, Math.floor(pts.length/count));
+  for (let i=0; i<count; i++) {
+    const j = Math.min((i*step + Math.floor(Math.random()*3)) % pts.length, pts.length-1);
+    out[i*3]=pts[j][0]; out[i*3+1]=pts[j][1]; out[i*3+2]=pts[j][2];
+  }
+  return out;
+}
+
+// 初始着色
+for (let i=0; i<COUNT; i++) {
+  colors[i*3]=0.4+Math.random()*0.4;
+  colors[i*3+1]=0.6+Math.random()*0.3;
+  colors[i*3+2]=0.7+Math.random()*0.3;
+}
+geo.attributes.color.needsUpdate = true;
+
+// ═══ 进度点 ═══
+const dotsEl = document.getElementById('dots');
+const shapeName = document.getElementById('shapeName');
+const names = ['球体','立方体','环结','AI','动','二十面体'];
+for (let i=0; i<6; i++) {
+  const span = document.createElement('span');
+  span.textContent = '';
+  dotsEl.appendChild(span);
+}
+
+function lerp(a, b, t, out) {
+  for (let i=0; i<a.length; i++) out[i] = a[i] + (b[i]-a[i])*t;
+}
+
+// ═══ Master Timeline ═══
+const master = gsap.timeline({
+  scrollTrigger: {
+    trigger: 'body', start: 'top top', end: 'bottom bottom', scrub: true, pin: true,
+    onUpdate(self) {
+      const p = self.progress;
+      const seg = (p * 5) % 1;
+      const idx = Math.min(Math.floor(p*5), 4);
+      const next = Math.min(idx+1, 5);
+
+      // 插值当前位置
+      const temp = new Float32Array(COUNT*3);
+      lerp(shapes[idx], shapes[next], seg, temp);
+      positions.set(temp);
+      geo.attributes.position.needsUpdate = true;
+
+      // 颜色随形态变化
+      const hues = [120, 200, 280, 320, 180, 160]; // green, blue, purple, pink, green, teal
+      const h = hues[idx] + (hues[next]-hues[idx])*seg;
+      for (let i=0; i<COUNT; i++) {
+        const color = new THREE.Color().setHSL((h%360)/360, 0.8, 0.5+Math.random()*0.3);
+        colors[i*3]=color.r; colors[i*3+1]=color.g; colors[i*3+2]=color.b;
+      }
+      geo.attributes.color.needsUpdate = true;
+
+      // UI
+      shapeName.textContent = seg < 0.1 ? names[idx] : seg > 0.9 ? names[next] : `${names[idx]} → ${names[next]}`;
+      if (seg < 0.3) shapeName.style.color = '#4ade80';
+      else if (seg < 0.7) shapeName.style.color = '#60a5fa';
+      else shapeName.style.color = '#4ade80';
+
+      dotsEl.querySelectorAll('span').forEach((d, i) => {
+        d.classList.toggle('active', i===idx || (i===next && seg>0.5));
+      });
+    }
+  }
+});
+
+// 点云自转 + 相机微动
+master.to(cloud.rotation, { y:Math.PI*3, duration:0.5, ease:'none' }, 0);
+master.to(cloud.rotation, { y:Math.PI*6, duration:0.5, ease:'none' }, 0.5);
+master.to(camera.position, { z:6.5, duration:0.1 }, 0);
+master.to(camera.position, { z:5.5, duration:0.15, ease:'power2.inOut' }, 0.25);
+master.to(camera.position, { z:7, duration:0.15, ease:'power2.inOut' }, 0.5);
+master.to(camera.position, { z:5, duration:0.1, ease:'power2.inOut' }, 0.7);
+master.to(camera.position, { z:6.5, duration:0.1, ease:'power2.inOut' }, 0.9);
+master.to(light1, { intensity:70, duration:0.08 }, 0.3);
+master.to(light1, { intensity:30, duration:0.08 }, 0.6);
+master.to(light2, { intensity:60, duration:0.1 }, 0.45);
+master.to(light2, { intensity:20, duration:0.1 }, 0.75);
+
+// ═══ rAF ═══
+function animate() {
+  requestAnimationFrame(animate);
+  camera.lookAt(0, 0, 0);
+  renderer.render(scene, camera);
+}
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  ScrollTrigger.refresh();
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Liquid Button</title>
+<style>
+*, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+body {
+  background:#050508;
+  font-family:system-ui;
+  display:flex; align-items:center; justify-content:center;
+  min-height:100vh; gap:24px; flex-wrap:wrap;
+}
+
+.btn-row { display:flex; gap:24px; flex-wrap:wrap; justify-content:center; }
+
+.liquid-btn {
+  position:relative; padding:16px 40px; border:none; border-radius:12px;
+  font-size:1.1rem; font-weight:700; cursor:pointer; overflow:visible;
+  color:#fff; filter:url(#liquid);
+  transition:filter 0.4s;
+}
+.liquid-btn::before {
+  content:''; position:absolute; inset:-4px; border-radius:16px;
+  background:inherit; z-index:-1; opacity:0; transition:opacity 0.3s;
+}
+.liquid-btn:hover { filter:url(#liquid-hover); }
+.liquid-btn:nth-child(1){ background:linear-gradient(135deg,#6366f1,#8b5cf6); }
+.liquid-btn:nth-child(2){ background:linear-gradient(135deg,#ec4899,#f472b6); }
+.liquid-btn:nth-child(3){ background:linear-gradient(135deg,#14b8a6,#10b981); }
+</style>
+</head>
+<body>
+
+<svg style="position:absolute;width:0;height:0">
+  <defs>
+    <filter id="liquid">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="0" result="blur"/>
+      <feColorMatrix in="blur" mode="matrix"
+        values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -8" result="goo"/>
+    </filter>
+    <filter id="liquid-hover">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="5" result="blur"/>
+      <feColorMatrix in="blur" mode="matrix"
+        values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9" result="goo"/>
+    </filter>
+  </defs>
+</svg>
+
+<div class="btn-row">
+  <button class="liquid-btn">Hover Me</button>
+  <button class="liquid-btn">液态形变</button>
+  <button class="liquid-btn">Gooey</button>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
+<script>
+const { gsap } = window;
+document.querySelectorAll('.liquid-btn').forEach(btn => {
+  btn.addEventListener('mouseenter', () => {
+    for (let i = 0; i < 6; i++) {
+      const dot = document.createElement('span');
+      dot.style.cssText = `position:absolute;width:8px;height:8px;background:#fff;
+        border-radius:50%;left:${gsap.utils.random(20,80)}%;top:${gsap.utils.random(20,80)}%;
+        pointer-events:none;z-index:-1;`;
+      btn.appendChild(dot);
+      gsap.to(dot, {
+        x: gsap.utils.random(-30,30),
+        y: gsap.utils.random(-40,-10),
+        scale:0, opacity:0,
+        duration: gsap.utils.random(0.4,0.8),
+        ease:'power2.out',
+        onComplete:() => dot.remove()
+      });
+    }
+  });
+});
+</script>
+</body>
+</html>

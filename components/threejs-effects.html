@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GSAP × Three.js 特效集</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#000; color:#fff; font-family:system-ui; overflow-x:hidden; }
+
+canvas { position:fixed; top:0; left:0; z-index:0; }
+
+.overlay { position:relative; z-index:1; pointer-events:none; }
+.panel { height:100vh; display:flex; align-items:center; justify-content:center;
+  flex-direction:column; gap:12px; }
+.panel h2 { font-size:clamp(2rem,5vw,4rem); font-weight:900;
+  text-shadow:0 0 80px rgba(0,0,0,0.9); }
+.panel p  { font-size:1rem; color:#aaa; max-width:500px; text-align:center;
+  text-shadow:0 0 40px rgba(0,0,0,0.9); }
+
+.label { position:fixed; top:24px; left:50%; transform:translateX(-50%);
+  z-index:10; font-size:0.85rem; color:#4ade80; font-family:monospace;
+  background:rgba(0,0,0,0.7); padding:6px 16px; border-radius:20px; pointer-events:none; }
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+<div class="label" id="label">点云文字变形</div>
+
+<div class="overlay">
+  <div class="panel"><h2>GSAP × Three.js Ⅱ</h2><p>滚动探索更多创意</p></div>
+  <div class="panel"><h2>点云文字变形</h2><p>2000 个点在"AI"·几何体·汉字间平滑过渡</p></div>
+  <div class="panel"><h2>线框 ↔ 实体</h2><p>同一模型双材质交叉淡入淡出</p></div>
+  <div class="panel"><h2>光带尾迹</h2><p>TubeGeometry 沿贝塞尔曲线呼吸脉冲</p></div>
+  <div class="panel"><h2>玻璃折射</h2><p>MeshPhysicalMaterial roughness/transmission 滚动驱动</p></div>
+  <div class="panel"><h2>像素化降级</h2><p>renderer.setPixelRatio 从 2→0.3 动态过渡</p></div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.174.0/build/three.module.js" } }
+</script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/ScrollTrigger.min.js"></script>
+
+<script type="module">
+import * as THREE from 'three';
+const { gsap, ScrollTrigger } = window;
+gsap.registerPlugin(ScrollTrigger);
+
+// ═══════════ 场景 ═══════════
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(50, window.innerWidth/window.innerHeight, 0.1, 200);
+camera.position.set(0, 0.5, 8);
+camera.lookAt(0, 0, 0);
+
+// 灯光
+const ambient = new THREE.AmbientLight(0x334466, 0.6);
+scene.add(ambient);
+const light1 = new THREE.PointLight(0x4ade80, 60, 20);
+light1.position.set(4, 3, 5);
+scene.add(light1);
+const light2 = new THREE.PointLight(0xf472b6, 40, 15);
+light2.position.set(-4, -2, 3);
+scene.add(light2);
+
+// ═══════════ 1. 点云文字变形（2000 点） ═══════════
+const pointCount = 2000;
+const pcGeo = new THREE.BufferGeometry();
+const pcPositions = new Float32Array(pointCount * 3);
+const pcColors = new Float32Array(pointCount * 3);
+
+function spherePoint(i, total) {
+  const phi = Math.acos(1 - 2 * (i + 0.5) / total);
+  const theta = Math.PI * (1 + Math.sqrt(5)) * i;
+  const r = 1.8;
+  return [r * Math.sin(phi) * Math.cos(theta), r * Math.sin(phi) * Math.sin(theta), r * Math.cos(phi)];
+}
+
+function textPoints(text, scale) {
+  const offCanvas = document.createElement('canvas');
+  offCanvas.width = 256; offCanvas.height = 128;
+  const ctx = offCanvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 100px system-ui';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 128, 64);
+  const imgData = ctx.getImageData(0, 0, 256, 128);
+  const pts = [];
+  for (let y=0; y<128; y+=2) {
+    for (let x=0; x<256; x+=2) {
+      if (imgData.data[(y*256+x)*4 + 3] > 128) {
+        pts.push([(x-128)/128*2.5*scale, -(y-64)/128*1.25*scale, (Math.random()-0.5)*0.3]);
+      }
+    }
+  }
+  return pts;
+}
+
+const aiPts = textPoints('AI', 1.5);
+const dongPts = textPoints('动', 1.8);
+
+function torusPoint(i, total) {
+  const R=1.2, r=0.5;
+  const theta = (i/total)*Math.PI*2;
+  const phi = (i*7.17)%(Math.PI*2);
+  return [(R+r*Math.cos(phi))*Math.cos(theta), r*Math.sin(phi), (R+r*Math.cos(phi))*Math.sin(theta)];
+}
+
+function samplePts(pts, count) {
+  const out = new Float32Array(count*3);
+  const step = Math.max(1, Math.floor(pts.length / count));
+  for (let i=0; i<count; i++) {
+    const j = Math.min((i*step) % pts.length, pts.length-1);
+    out[i*3] = pts[j][0]; out[i*3+1] = pts[j][1]; out[i*3+2] = pts[j][2];
+  }
+  return out;
+}
+
+const shapeSphere = new Float32Array(pointCount*3);
+const shapeAI = samplePts(aiPts, pointCount);
+const shapeTorus = new Float32Array(pointCount*3);
+const shapeDong = samplePts(dongPts, pointCount);
+
+for (let i=0; i<pointCount; i++) {
+  const [sx,sy,sz] = spherePoint(i, pointCount);
+  shapeSphere[i*3]=sx; shapeSphere[i*3+1]=sy; shapeSphere[i*3+2]=sz;
+  const [tx,ty,tz] = torusPoint(i, pointCount);
+  shapeTorus[i*3]=tx; shapeTorus[i*3+1]=ty; shapeTorus[i*3+2]=tz;
+}
+
+pcPositions.set(shapeSphere);
+pcGeo.setAttribute('position', new THREE.BufferAttribute(pcPositions, 3));
+
+for (let i=0; i<pointCount; i++) {
+  pcColors[i*3] = 0.3 + Math.random()*0.4;
+  pcColors[i*3+1] = 0.6 + Math.random()*0.3;
+  pcColors[i*3+2] = 0.8 + Math.random()*0.2;
+}
+pcGeo.setAttribute('color', new THREE.BufferAttribute(pcColors, 3));
+
+const pcMat = new THREE.PointsMaterial({ size:0.06, vertexColors:true, blending:THREE.AdditiveBlending, depthWrite:false });
+const pointCloud = new THREE.Points(pcGeo, pcMat);
+scene.add(pointCloud);
+
+function lerpArr(a, b, t, out) {
+  for (let i=0; i<a.length; i++) out[i] = a[i] + (b[i]-a[i])*t;
+}
+
+// ═══════════ 2. 线框↔实体 ═══════════
+const dualGeo = new THREE.IcosahedronGeometry(1.6, 3);
+const solidMat = new THREE.MeshStandardMaterial({ color:0x4ade80, metalness:0.3, roughness:0.3, transparent:true, opacity:1 });
+const wireMat = new THREE.MeshStandardMaterial({ color:0xf472b6, metalness:0.6, roughness:0.2, wireframe:true, transparent:true, opacity:0 });
+const dualMesh = new THREE.Mesh(dualGeo, solidMat);
+const wireOverlay = new THREE.Mesh(dualGeo, wireMat);
+dualMesh.add(wireOverlay);
+dualMesh.position.set(0, 0.3, 0);
+dualMesh.visible = false;
+scene.add(dualMesh);
+
+// ═══════════ 3. 光带尾迹 ═══════════
+const curve = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(-3, 1, -1), new THREE.Vector3(-1, 2, 1),
+  new THREE.Vector3(1, -0.5, 2), new THREE.Vector3(3, 0.5, -1),
+  new THREE.Vector3(2, -1.5, 0), new THREE.Vector3(-2, -0.5, -2),
+  new THREE.Vector3(-3, 1, -1)
+]);
+const tubeGeo = new THREE.TubeGeometry(curve, 200, 0.08, 16, true);
+const tubeMat = new THREE.MeshStandardMaterial({ color:0x60a5fa, metalness:0.8, roughness:0.2, emissive:0x1a2a4a, emissiveIntensity:0.8 });
+const tube = new THREE.Mesh(tubeGeo, tubeMat);
+tube.visible = false;
+scene.add(tube);
+
+const trailOrbs = [];
+for (let i=0; i<12; i++) {
+  const orb = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8),
+    new THREE.MeshStandardMaterial({ color:0x60a5fa, emissive:0x60a5fa, emissiveIntensity:1, roughness:0.1 }));
+  orb.visible = false;
+  scene.add(orb);
+  trailOrbs.push(orb);
+}
+
+// ═══════════ 4. 玻璃折射 ═══════════
+const glassGeo = new THREE.TorusKnotGeometry(0.9, 0.3, 128, 32);
+const glassMat = new THREE.MeshPhysicalMaterial({
+  color:0xffffff, metalness:0, roughness:0.15, transmission:0.6, thickness:0.5,
+  ior:1.5, clearcoat:0.3, clearcoatRoughness:0.1
+});
+const glassMesh = new THREE.Mesh(glassGeo, glassMat);
+glassMesh.position.set(0, 0.3, 0);
+glassMesh.visible = false;
+scene.add(glassMesh);
+
+// ═══════════ 星空 ═══════════
+const starGeo = new THREE.BufferGeometry();
+const starPos = new Float32Array(400*3);
+for (let i=0; i<400; i++) {
+  starPos[i*3] = (Math.random()-0.5)*30;
+  starPos[i*3+1] = (Math.random()-0.5)*20;
+  starPos[i*3+2] = (Math.random()-0.5)*15 - 3;
+}
+starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+const starMat = new THREE.PointsMaterial({ size:0.03, color:0x8888cc, blending:THREE.AdditiveBlending, depthWrite:false });
+scene.add(new THREE.Points(starGeo, starMat));
+
+// ═══════════ Master Timeline ═══════════
+const label = document.getElementById('label');
+const sections = ['点云文字变形','线框 ↔ 实体','光带尾迹','玻璃折射','像素化降级'];
+const shapes = [shapeSphere, shapeAI, shapeTorus, shapeDong, shapeSphere];
+
+const master = gsap.timeline({
+  scrollTrigger: {
+    trigger: 'body', start: 'top top', end: 'bottom bottom', scrub: true, pin: true,
+    onUpdate(self) {
+      const p = self.progress;
+      const idx = Math.min(Math.floor(p * 5), 4);
+      label.textContent = sections[idx];
+      const seg = (p * 5) % 1;
+      const s0 = shapes[Math.floor(p*5)];
+      const s1 = shapes[Math.min(Math.floor(p*5)+1, 4)];
+      lerpArr(s0, s1, seg, pcPositions);
+      pcGeo.attributes.position.needsUpdate = true;
+    }
+  }
+});
+
+// ── Section 0 (0-0.2): 点云变形 ──
+master.set(pointCloud, { visible:true }, 0);
+master.set(dualMesh, { visible:false }, 0);
+master.set(tube, { visible:false, scale:1 }, 0);
+master.set(trailOrbs.map(o=>o), { visible:false }, 0);
+master.set(glassMesh, { visible:false }, 0);
+master.to(pointCloud.rotation, { y:Math.PI*2, duration:0.2, ease:'none' }, 0);
+
+// ── Section 1 (0.2-0.4): 线框↔实体 ──
+master.set(pointCloud, { visible:false }, 0.2);
+master.set(dualMesh, { visible:true }, 0.2);
+master.to(dualMesh.rotation, { y:Math.PI*1.5, x:Math.PI*0.3, duration:0.06, ease:'power2.inOut' }, 0.22);
+master.to(dualMesh.rotation, { y:Math.PI*3, x:-Math.PI*0.2, duration:0.06, ease:'power2.inOut' }, 0.3);
+master.to(solidMat, { opacity:0, duration:0.02 }, 0.25);
+master.to(wireMat, { opacity:1, duration:0.02 }, 0.25);
+master.to(solidMat, { opacity:1, duration:0.02 }, 0.33);
+master.to(wireMat, { opacity:0, duration:0.02 }, 0.33);
+
+// ── Section 2 (0.4-0.6): 光带尾迹 ──
+master.set(dualMesh, { visible:false }, 0.4);
+master.set(tube, { visible:true }, 0.4);
+master.set(trailOrbs.map(o=>o), { visible:true }, 0.4);
+master.to(tubeMat, { emissiveIntensity:3, duration:0.04 }, 0.42);
+master.to(tubeMat, { emissiveIntensity:0.4, duration:0.06 }, 0.48);
+master.to(tubeMat, { emissiveIntensity:1.5, duration:0.04 }, 0.54);
+master.to(tube.rotation, { y:Math.PI*2, duration:0.1, ease:'none' }, 0.4);
+master.to(tube.rotation, { y:Math.PI*4, duration:0.1, ease:'none' }, 0.52);
+
+trailOrbs.forEach((orb, i) => {
+  const tStart = 0.42 + i * 0.012;
+  const t = i / (trailOrbs.length-1);
+  const pt = curve.getPoint(t);
+  master.set(orb.position, { x:pt.x, y:pt.y, z:pt.z }, 0.4);
+  master.to(orb.position, { x:pt.x+gsap.utils.random(-2,2), y:pt.y+gsap.utils.random(-1,1), z:pt.z+gsap.utils.random(-1,1), duration:0.03 }, tStart);
+  master.to(orb.position, { x:pt.x, y:pt.y, z:pt.z, duration:0.03 }, tStart+0.04);
+});
+
+// ── Section 3 (0.6-0.8): 玻璃折射 ──
+master.set(tube, { visible:false }, 0.6);
+master.set(trailOrbs.map(o=>o), { visible:false }, 0.6);
+master.set(glassMesh, { visible:true }, 0.6);
+master.to(glassMesh.rotation, { y:Math.PI*3, x:Math.PI*0.4, duration:0.2, ease:'none' }, 0.6);
+master.to(glassMat, { roughness:0.8, duration:0.03 }, 0.62);
+master.to(glassMat, { roughness:0.05, duration:0.04 }, 0.67);
+master.to(glassMat, { roughness:0.3, duration:0.03 }, 0.73);
+master.to(glassMat, { transmission:0.1, duration:0.02 }, 0.65);
+master.to(glassMat, { transmission:0.9, duration:0.03 }, 0.7);
+master.to(glassMat, { metalness:0.5, roughness:0.3, duration:0.02 }, 0.76);
+master.to(glassMat, { metalness:0, roughness:0.15, duration:0.02 }, 0.79);
+master.to(camera.position, { z:5, duration:0.04 }, 0.66);
+master.to(camera.position, { z:8, duration:0.04 }, 0.72);
+
+// ── Section 4 (0.8-1.0): 像素化降级 ──
+master.set(glassMesh, { visible:false }, 0.8);
+master.set(pointCloud, { visible:true }, 0.8);
+master.to(pointCloud.rotation, { y:Math.PI*2, duration:0.2, ease:'none' }, 0.8);
+const ratios = [2, 1.5, 1, 0.5, 0.3, 0.5, 1, 1.5, 2];
+ratios.forEach((r, i) => {
+  master.call(() => { renderer.setPixelRatio(r); }, null, 0.8 + i * 0.022);
+});
+
+// ═══════════ rAF ═══════════
+function animate() {
+  requestAnimationFrame(animate);
+  camera.lookAt(0, 0, 0);
+  renderer.render(scene, camera);
+}
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  ScrollTrigger.refresh();
+});
+</script>
+</body>
+</html>

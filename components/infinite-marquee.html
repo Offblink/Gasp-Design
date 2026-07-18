@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Infinite Marquee</title>
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: #06060a;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 40px;
+  overflow: hidden;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+
+.marquee-track {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  padding: 8px 0;
+}
+
+.marquee-inner {
+  display: flex;
+  gap: 40px;
+  width: max-content;
+  will-change: transform;
+}
+
+.marquee-item {
+  flex-shrink: 0;
+  padding: 20px 48px;
+  border-radius: 12px;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+  user-select: none;
+  cursor: default;
+  transition: background 0.3s, border-color 0.3s, box-shadow 0.3s;
+  /* Dark bg with subtle border */
+  background: #0d0d14;
+  border: 1px solid #1e1e2e;
+  color: #e0e0f0;
+}
+
+.marquee-item:hover {
+  background: #141420;
+  border-color: #3a3a5c;
+  box-shadow: 0 0 20px rgba(100, 100, 255, 0.08);
+}
+
+/* Track-specific accent tints */
+.track-1 .marquee-item { border-color: #1a2a3a; }
+.track-1 .marquee-item:hover { border-color: #3a6a9a; box-shadow: 0 0 20px rgba(60, 120, 200, 0.12); }
+
+.track-2 .marquee-item { border-color: #2a1a3a; }
+.track-2 .marquee-item:hover { border-color: #7a3a9a; box-shadow: 0 0 20px rgba(140, 60, 180, 0.12); }
+
+.track-3 .marquee-item { border-color: #1a2a2a; }
+.track-3 .marquee-item:hover { border-color: #2a6a5a; box-shadow: 0 0 20px rgba(40, 140, 100, 0.12); }
+
+.marquee-track:hover .marquee-inner {
+  animation-play-state: paused;
+}
+</style>
+</head>
+<body>
+
+<!-- Track 1: Tech -->
+<div class="marquee-track track-1" data-speed="25" data-direction="left">
+  <div class="marquee-inner" id="track1"></div>
+</div>
+
+<!-- Track 2: Animation -->
+<div class="marquee-track track-2" data-speed="20" data-direction="right">
+  <div class="marquee-inner" id="track2"></div>
+</div>
+
+<!-- Track 3: Backend -->
+<div class="marquee-track track-3" data-speed="30" data-direction="left">
+  <div class="marquee-inner" id="track3"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.7/gsap.min.js"></script>
+<script>
+const items1 = ['HTML5', 'CSS3', 'JavaScript', 'TypeScript', 'React', 'Vue', 'Svelte', 'Next.js', 'Nuxt', 'Astro', 'Tailwind', 'Vite'];
+const items2 = ['GSAP', 'Framer Motion', 'Three.js', 'D3.js', 'WebGL', 'Canvas', 'SVG', 'Web Animations', 'Lottie', 'Rive'];
+const items3 = ['Node.js', 'Deno', 'Bun', 'Python', 'Rust', 'Go', 'Zig', 'Swift', 'Kotlin', 'Elixir'];
+
+function buildItems(containerId, labels) {
+  const container = document.getElementById(containerId);
+  // Original set
+  labels.forEach(label => {
+    const el = document.createElement('div');
+    el.className = 'marquee-item';
+    el.textContent = label;
+    container.appendChild(el);
+  });
+  // Clone for seamless loop
+  labels.forEach(label => {
+    const el = document.createElement('div');
+    el.className = 'marquee-item';
+    el.textContent = label;
+    container.appendChild(el);
+  });
+}
+
+function startMarquee(containerId, speed, direction) {
+  const inner = document.getElementById(containerId);
+  const itemWidth = inner.scrollWidth / 2; // half = one full set
+  const fromX = direction === 'left' ? 0 : -itemWidth;
+  const toX   = direction === 'left' ? -itemWidth : 0;
+
+  gsap.set(inner, { x: fromX });
+  gsap.to(inner, {
+    x: toX,
+    duration: speed,
+    ease: 'none',
+    repeat: -1
+  });
+}
+
+// Build all tracks
+buildItems('track1', items1);
+buildItems('track2', items2);
+buildItems('track3', items3);
+
+// Start animations after layout settled
+window.addEventListener('load', () => {
+  document.querySelectorAll('.marquee-track').forEach(track => {
+    const inner = track.querySelector('.marquee-inner');
+    const speed = parseFloat(track.dataset.speed);
+    const dir = track.dataset.direction;
+    startMarquee(inner.id, speed, dir);
+  });
+});
+</script>
+</body>
+</html>

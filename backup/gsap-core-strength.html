@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GSAP 独有能力</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#06060a; color:#e0e0e0; font-family:system-ui; }
+
+section { padding:100px 24px; }
+section h2 { font-size:clamp(1.6rem,3.5vw,2.5rem); margin-bottom:8px; }
+section .sub { color:#666; margin-bottom:48px; }
+.container { max-width:1000px; margin:0 auto; }
+
+/* ── 1. Timeline Controller ── */
+.timeline-demo { background:#0a0a14; border-radius:20px; padding:48px 32px;
+  border:1px solid #1a1a2e; }
+.scene { position:relative; height:300px; display:flex; align-items:center;
+  justify-content:center; gap:40px; flex-wrap:wrap; }
+.scene .actor { width:60px; height:60px; border-radius:16px; display:flex;
+  align-items:center; justify-content:center; font-size:1.3rem; font-weight:900; }
+.scene .actor:nth-child(1){ background:#4ade80; }
+.scene .actor:nth-child(2){ background:#f472b6; }
+.scene .actor:nth-child(3){ background:#60a5fa; }
+.scene .actor:nth-child(4){ background:#fbbf24; }
+
+.controls { margin-top:32px; display:flex; gap:12px; align-items:center;
+  justify-content:center; flex-wrap:wrap; }
+.controls button { padding:10px 24px; border:none; border-radius:8px;
+  font-size:0.95rem; font-weight:600; cursor:pointer; }
+.controls button.play { background:#4ade80; color:#000; }
+.controls button.pause { background:#fbbf24; color:#000; }
+.controls button.reverse { background:#f472b6; color:#000; }
+.controls button.restart { background:#60a5fa; color:#000; }
+.controls button.label-jump { background:#a78bfa; color:#000; }
+
+.scrubber { margin-top:20px; display:flex; align-items:center; gap:12px; }
+.scrubber input[type=range] { flex:1; accent-color:#4ade80; }
+.scrubber .timecode { font-family:monospace; font-size:0.9rem; color:#888; min-width:80px; text-align:center; }
+.timeline-labels { display:flex; gap:8px; margin-top:8px; font-size:0.75rem; color:#555; font-family:monospace; }
+.timeline-labels span { padding:2px 8px; border-radius:4px; background:#1a1a2e; }
+
+/* ── 2. Stagger Origins ── */
+.stagger-grid { display:grid; grid-template-columns:repeat(12,1fr); gap:6px;
+  max-width:700px; margin:0 auto; }
+.stagger-dot { aspect-ratio:1; border-radius:6px; background:#1a1a2e; }
+.stagger-dot.on { background:#4ade80; }
+
+.stagger-controls { display:flex; gap:10px; justify-content:center; margin-top:32px; flex-wrap:wrap; }
+.stagger-controls button { padding:8px 20px; border:1px solid #333; border-radius:8px;
+  background:transparent; color:#aaa; font-size:0.9rem; cursor:pointer; transition:all 0.2s; }
+.stagger-controls button:hover { border-color:#4ade80; color:#4ade80; }
+.stagger-controls button.active { background:#4ade80; color:#000; border-color:#4ade80; }
+
+</style>
+</head>
+<body>
+
+<!-- ═══════ 1. Timeline 编排 + 控制器 ═══════ -->
+<section>
+  <div class="container">
+    <h2 style="color:#4ade80">Timeline · 时间线编排</h2>
+    <p class="sub">4 个元素按精确时序运动，标签跳转 / 播放 / 暂停 / 反向 / 拖拽 scrubbing</p>
+  </div>
+  <div class="timeline-demo" style="max-width:800px; margin:0 auto;">
+    <div class="scene" id="scene">
+      <div class="actor">A</div>
+      <div class="actor">B</div>
+      <div class="actor">C</div>
+      <div class="actor">D</div>
+    </div>
+    <div class="controls">
+      <button class="play" id="btnPlay">▶ 播放</button>
+      <button class="pause" id="btnPause">⏸ 暂停</button>
+      <button class="reverse" id="btnReverse">◀ 反向</button>
+      <button class="restart" id="btnRestart">↺ 重来</button>
+      <button class="label-jump" id="btnJump">跳到 "spin"</button>
+    </div>
+    <div class="scrubber">
+      <span style="color:#888;font-size:0.8rem;">0s</span>
+      <input type="range" id="scrubber" min="0" max="100" value="0">
+      <span style="color:#888;font-size:0.8rem;">5s</span>
+      <span class="timecode" id="timecode">0.00s</span>
+    </div>
+    <div class="timeline-labels">
+      <span>0s: start</span><span>1s: fade-in</span><span>2s: explode</span><span>3.5s: spin</span>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════ 2. Stagger Origins ═══════ -->
+<section>
+  <div class="container">
+    <h2 style="color:#fbbf24">Stagger · 交错源点</h2>
+    <p class="sub">同一组 DOM，改变 stagger.from 的起点：start / center / end / edges / random</p>
+  </div>
+  <div class="stagger-grid" id="staggerGrid"></div>
+  <div class="stagger-controls">
+    <button data-from="start" class="active">start</button>
+    <button data-from="center">center</button>
+    <button data-from="end">end</button>
+    <button data-from="edges">edges</button>
+    <button data-from="random">random</button>
+    <button data-from="0">index=0</button>
+    <button data-from="[6,0]">[6,0] 网格</button>
+  </div>
+</section>
+
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
+<script>
+const { gsap } = window;
+
+// ═══════════════════════════════════════════
+// 1. Timeline 编排
+// ═══════════════════════════════════════════
+const actors = gsap.utils.toArray('#scene .actor');
+
+const master = gsap.timeline({ paused:true,
+  onUpdate() {
+    const t = master.time();
+    document.getElementById('timecode').textContent = t.toFixed(2) + 's';
+    const pct = (t / master.duration()) * 100;
+    document.getElementById('scrubber').value = pct;
+  }
+});
+
+// 构建复杂编排
+master
+  .addLabel('start', 0)
+  // A: 从上方弹入
+  .from(actors[0], { y:-120, opacity:0, duration:0.6, ease:'back.out(1.7)' }, 0)
+  // B: 从右滑入，与 A 交叠
+  .from(actors[1], { x:120, opacity:0, duration:0.5, ease:'power2.out' }, '+=0.15')
+  .addLabel('fade-in', 1)
+  // C: 缩放弹入
+  .from(actors[2], { scale:0, duration:0.7, ease:'elastic.out(1,0.5)' }, '-=0.2')
+  // D: 旋转弹入
+  .from(actors[3], { rotation:180, scale:0, duration:0.6, ease:'back.out(1.4)' }, '<0.15')
+  .addLabel('explode', 2)
+  // 全部散开
+  .to(actors[0], { x:-100, y:-60, rotation:-20, duration:0.7, ease:'power2.inOut' }, 'explode')
+  .to(actors[1], { x:100, y:-40, rotation:15, duration:0.7, ease:'power2.inOut' }, '<')
+  .to(actors[2], { x:-80, y:80, rotation:-10, duration:0.7, ease:'power2.inOut' }, '<')
+  .to(actors[3], { x:80, y:70, rotation:25, duration:0.7, ease:'power2.inOut' }, '<')
+  // 停顿
+  .to({}, { duration:0.3 })
+  .addLabel('spin', 3.5)
+  // 全部旋转归位
+  .to(actors, { rotation:360, duration:1, ease:'power2.inOut', stagger:0.1 }, 'spin')
+  .to(actors, { x:0, y:0, duration:0.5, ease:'power2.in' }, '-=0.3')
+  .to(actors, { rotation:0, duration:0.3 }, '-=0.1');
+
+// 控制器
+document.getElementById('btnPlay').addEventListener('click', () => master.play());
+document.getElementById('btnPause').addEventListener('click', () => master.pause());
+document.getElementById('btnReverse').addEventListener('click', () => master.reverse());
+document.getElementById('btnRestart').addEventListener('click', () => master.restart());
+document.getElementById('btnJump').addEventListener('click', () => master.play('spin'));
+
+// scrubber
+const scrubber = document.getElementById('scrubber');
+scrubber.addEventListener('input', () => {
+  const pct = parseFloat(scrubber.value) / 100;
+  master.pause();
+  master.progress(pct);
+});
+
+// ═══════════════════════════════════════════
+// 2. Stagger Origins
+// ═══════════════════════════════════════════
+const grid = document.getElementById('staggerGrid');
+const COLS = 12, ROWS = 8;
+const dots = [];
+
+for (let r = 0; r < ROWS; r++) {
+  for (let c = 0; c < COLS; c++) {
+    const dot = document.createElement('div');
+    dot.className = 'stagger-dot';
+    grid.appendChild(dot);
+    dots.push(dot);
+  }
+}
+
+function animateStagger(from) {
+  // 先全部置暗
+  gsap.set(dots, { background:'#1a1a2e' });
+
+  // 根据 from 参数计算 stagger 配置
+  let staggerCfg;
+  if (from === 'start')        staggerCfg = { each:0.015, from:'start' };
+  else if (from === 'center')  staggerCfg = { each:0.015, from:'center' };
+  else if (from === 'end')     staggerCfg = { each:0.015, from:'end' };
+  else if (from === 'edges')   staggerCfg = { each:0.015, from:'edges' };
+  else if (from === 'random')  staggerCfg = { each:0.015, from:'random' };
+  else if (from === '0')       staggerCfg = { each:0.015, from:0 };
+  else if (from === '[6,0]')   staggerCfg = { each:0.015, grid:[COLS,ROWS], from:[6,0] };
+
+  gsap.to(dots, {
+    background:'#4ade80',
+    duration:0.3,
+    stagger: staggerCfg,
+    ease:'power2.out'
+  });
+}
+
+// 初始动画
+animateStagger('start');
+
+// 按钮
+document.querySelectorAll('.stagger-controls button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.stagger-controls button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    animateStagger(btn.dataset.from);
+  });
+});
+
+</script>
+</body>
+</html>

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Number Counter</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #050508;
+    color: #fff;
+    font-family: "Helvetica Neue", sans-serif;
+    overflow-x: hidden;
+  }
+  .spacer { height: 80vh; }
+  .counter-section {
+    height: 60vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2rem;
+  }
+  .counter {
+    font-size: clamp(4rem, 12vw, 10rem);
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    background: linear-gradient(135deg, #667eea 0%, #f5576c 50%, #f5af19 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+  .label {
+    font-size: clamp(0.9rem, 2vw, 1.2rem);
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.4);
+  }
+  .bottom-spacer { height: 40vh; }
+</style>
+</head>
+<body>
+
+<div class="spacer"></div>
+
+<div class="counter-section" id="counterSection">
+  <div class="counter" id="counter">0</div>
+  <div class="label">Active Users Worldwide</div>
+</div>
+
+<div class="bottom-spacer"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.7/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.7/ScrollTrigger.min.js"></script>
+<script>
+gsap.registerPlugin(ScrollTrigger);
+
+const counterEl = document.getElementById('counter');
+const TARGET = 9847263;
+
+gsap.fromTo(counterEl, {
+  textContent: 0
+}, {
+  textContent: TARGET,
+  duration: 3,
+  ease: "power2.out",
+  snap: { textContent: 1 },
+  scrollTrigger: {
+    trigger: "#counterSection",
+    start: "top 70%",
+    toggleActions: "play none none none"
+  },
+  onUpdate() {
+    // GSAP interpolates textContent as a number with snap, comma-format it
+    const val = Math.round(gsap.getProperty(counterEl, "textContent"));
+    counterEl.textContent = val.toLocaleString('en-US');
+  }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gooey Blobs</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #08080c;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    font-family: system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+  }
+  .goo-stage {
+    position: relative;
+    width: 600px;
+    height: 500px;
+    filter: url(#goo);
+  }
+  .blob {
+    position: absolute;
+    width: 100px;
+    height: 100px;
+    border-radius: 50%;
+    will-change: transform;
+    pointer-events: auto;
+  }
+  .blob-1 { background: #22c55e; top: 80px;  left: 80px; }
+  .blob-2 { background: #ec4899; top: 80px;  left: 400px; }
+  .blob-3 { background: #3b82f6; top: 300px; left: 150px; }
+  .blob-4 { background: #eab308; top: 300px; left: 350px; }
+  .label {
+    position: fixed;
+    bottom: 40px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: rgba(255,255,255,0.5);
+    font-size: 14px;
+    letter-spacing: 0.05em;
+  }
+</style>
+</head>
+<body>
+
+<svg style="position:absolute;width:0;height:0" aria-hidden="true">
+  <defs>
+    <filter id="goo">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="18" result="blur" />
+      <feColorMatrix
+        in="blur"
+        mode="matrix"
+        values="
+          1 0 0 0 0
+          0 1 0 0 0
+          0 0 1 0 0
+          0 0 0 22 -9
+        "
+        result="goo"
+      />
+    </filter>
+  </defs>
+</svg>
+
+<div class="goo-stage" id="stage">
+  <div class="blob blob-1"></div>
+  <div class="blob blob-2"></div>
+  <div class="blob blob-3"></div>
+  <div class="blob blob-4"></div>
+</div>
+<div class="label">Move your mouse near the blobs</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.7/gsap.min.js"></script>
+<script>
+  gsap.registerPlugin({});
+
+  const stage = document.getElementById('stage');
+  const blobs = document.querySelectorAll('.blob');
+  const stageRect = stage.getBoundingClientRect();
+
+  // Auto-float animation for each blob
+  blobs.forEach((blob, i) => {
+    const dur = 2 + Math.random() * 2; // 2-4s
+    const dx = 20 + Math.random() * 40; // ±20-60px
+    const dy = 20 + Math.random() * 40;
+    const signX = i % 2 === 0 ? 1 : -1;
+    const signY = i < 2 ? 1 : -1;
+
+    gsap.to(blob, {
+      x: dx * signX,
+      y: dy * signY,
+      duration: dur,
+      yoyo: true,
+      repeat: -1,
+      ease: 'sine.inOut',
+      delay: i * 0.3
+    });
+  });
+
+  // Mouse repel
+  const REPEL_RADIUS = 150;
+  const REPEL_STRENGTH = 80;
+
+  stage.addEventListener('mousemove', (e) => {
+    const rect = stage.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+
+    blobs.forEach(blob => {
+      // Get current blob center (approximate from style + GSAP transforms)
+      const style = window.getComputedStyle(blob);
+      const matrix = new DOMMatrixReadOnly(style.transform);
+      const baseX = parseFloat(blob.style.left) || parseFloat(style.left);
+      const baseY = parseFloat(blob.style.top) || parseFloat(style.top);
+      const cx = baseX + 50 + matrix.m41;
+      const cy = baseY + 50 + matrix.m42;
+
+      const dx = mx - cx;
+      const dy = my - cy;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+
+      if (dist < REPEL_RADIUS && dist > 0) {
+        const force = (1 - dist / REPEL_RADIUS) * REPEL_STRENGTH;
+        const nx = dx / dist;
+        const ny = dy / dist;
+
+        // Clamp to stage bounds
+        const targetX = cx - nx * force;
+        const targetY = cy - ny * force;
+        const clampedX = Math.max(-20, Math.min(rect.width - 120, targetX));
+        const clampedY = Math.max(-20, Math.min(rect.height - 120, targetY));
+
+        gsap.to(blob, {
+          x: clampedX - baseX,
+          y: clampedY - baseY,
+          duration: 0.4,
+          ease: 'power2.out',
+          overwrite: 'auto'
+        });
+      }
+    });
+  });
+
+  stage.addEventListener('mouseleave', () => {
+    blobs.forEach((blob, i) => {
+      gsap.to(blob, {
+        x: 0,
+        y: 0,
+        duration: 0.8,
+        ease: 'elastic.out(1, 0.5)',
+        overwrite: 'auto'
+      });
+    });
+  });
+</script>
+</body>
+</html>

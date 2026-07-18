@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gasp-Design · GSAP 组件库</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#06060a; color:#e0e0e0; font-family:system-ui; }
+.header { padding:80px 24px 40px; text-align:center; }
+.header h1 { font-size:clamp(2rem,5vw,3.5rem); font-weight:900; background:linear-gradient(135deg,#4ade80,#60a5fa,#a78bfa); -webkit-background-clip:text; background-clip:text; color:transparent; }
+.header p { color:#666; margin-top:12px; font-size:1.1rem; }
+.header .back { display:inline-block; margin-top:16px; padding:8px 20px; border:1px solid #333; border-radius:8px; color:#888; font-size:0.85rem; text-decoration:none; transition:all 0.2s; }
+.header .back:hover { border-color:#4ade80; color:#4ade80; }
+
+.categories { max-width:1200px; margin:0 auto; padding:0 24px 80px; }
+.cat { margin-bottom:48px; }
+.cat h2 { font-size:1.2rem; color:#4ade80; margin-bottom:4px; padding-bottom:8px; border-bottom:1px solid #1a1a2e; }
+.cat .desc { color:#555; font-size:0.85rem; margin-bottom:20px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:12px; }
+.card { display:block; background:#0a0a14; border:1px solid #1a1a2e; border-radius:12px; padding:20px; text-decoration:none; color:#ccc; transition:all 0.25s; }
+.card:hover { border-color:#4ade80; transform:translateY(-2px); box-shadow:0 4px 20px rgba(74,222,128,0.08); }
+.card h3 { font-size:1rem; color:#e0e0e0; margin-bottom:4px; }
+.card .tag { display:inline-block; font-size:0.7rem; padding:2px 8px; border-radius:4px; margin-right:6px; margin-bottom:4px; font-family:monospace; }
+.card .tag.gsap { background:rgba(74,222,128,0.12); color:#4ade80; }
+.card .tag.st { background:rgba(96,165,250,0.12); color:#60a5fa; }
+.card .tag.drag { background:rgba(244,114,182,0.12); color:#f472b6; }
+.card .tag.flip { background:rgba(251,191,36,0.12); color:#fbbf24; }
+.card .tag.three { background:rgba(168,85,247,0.12); color:#a855f7; }
+.card .tag.mp { background:rgba(236,72,153,0.12); color:#ec4899; }
+.card .tag.canvas { background:rgba(20,184,166,0.12); color:#14b8a6; }
+.card .tag.svg { background:rgba(249,115,22,0.12); color:#f97316; }
+
+.footer { text-align:center; padding:40px 24px; color:#333; font-size:0.8rem; border-top:1px solid #0f0f18; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>Gasp-Design</h1>
+  <p>GSAP 动画组件库 · 37 个独立组件，开箱即用</p>
+  <a class="back" href="backup/">📁 原始 Demo 备份</a>
+</div>
+
+<div class="categories">
+
+  <!-- ═══════ 基础交互 ═══════ -->
+  <div class="cat">
+    <h2>基础交互</h2>
+    <div class="grid">
+      <a class="card" href="components/cursor-magnetic.html">
+        <h3>🎯 磁吸光标</h3>
+        <span class="tag gsap">gsap.ticker</span>
+        <span class="tag gsap">lerp</span>
+      </a>
+      <a class="card" href="components/floating-orbs.html">
+        <h3>🫧 浮动光球</h3>
+        <span class="tag gsap">gsap.ticker</span>
+        <span class="tag gsap">parallax</span>
+      </a>
+      <a class="card" href="components/mouse-spotlight.html">
+        <h3>🔦 鼠标聚光灯</h3>
+        <span class="tag gsap">radial-gradient</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- ═══════ 卡片动效 ═══════ -->
+  <div class="cat">
+    <h2>卡片动效</h2>
+    <div class="grid">
+      <a class="card" href="components/tilt-card-3d.html">
+        <h3>🃏 3D 倾斜卡片</h3>
+        <span class="tag gsap">transform</span>
+        <span class="tag gsap">perspective</span>
+      </a>
+      <a class="card" href="components/shimmer-cards.html">
+        <h3>✨ 流光卡片</h3>
+        <span class="tag st">ScrollTrigger</span>
+        <span class="tag canvas">pseudo</span>
+      </a>
+      <a class="card" href="components/card-stack-draggable.html">
+        <h3>🂠 卡牌堆叠</h3>
+        <span class="tag drag">Draggable</span>
+        <span class="tag flip">Flip</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- ═══════ 滚动驱动 ═══════ -->
+  <div class="cat">
+    <h2>滚动驱动</h2>
+    <div class="grid">
+      <a class="card" href="components/scroll-reveal.html">
+        <h3>📜 滚动显形</h3>
+        <span class="tag st">ScrollTrigger</span>
+        <span class="tag gsap">clip-path</span>
+      </a>
+      <a class="card" href="components/horizontal-scroll-gallery.html">
+        <h3>🎞️ 横向滚动画廊</h3>
+        <span class="tag st">pin+scrub</span>
+        <span class="tag st">containerAnimation</span>
+      </a>
+      <a class="card" href="components/scroll-word-highlight.html">
+        <h3>📝 逐词高亮</h3>
+        <span class="tag st">ScrollTrigger</span>
+      </a>
+      <a class="card" href="components/scroll-canvas-sequence.html">
+        <h3>🎬 Canvas 序列帧</h3>
+        <span class="tag st">scrub</span>
+        <span class="tag canvas">Canvas</span>
+      </a>
+      <a class="card" href="components/scroll-progress-ring.html">
+        <h3>⭕ 滚动进度环</h3>
+        <span class="tag st">scrub</span>
+        <span class="tag svg">SVG</span>
+      </a>
+      <a class="card" href="components/number-counter.html">
+        <h3>🔢 数字递增</h3>
+        <span class="tag st">ScrollTrigger</span>
+        <span class="tag gsap">snap</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- ═══════ 文本动效 ═══════ -->
+  <div class="cat">
+    <h2>文本动效</h2>
+    <div class="grid">
+      <a class="card" href="components/split-text.html">
+        <h3>🔤 逐字动画</h3>
+        <span class="tag gsap">stagger</span>
+        <span class="tag gsap">transform</span>
+      </a>
+      <a class="card" href="components/motion-path.html">
+        <h3>🛤️ 轨道运动</h3>
+        <span class="tag mp">MotionPath</span>
+        <span class="tag svg">SVG path</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- ═══════ 弹性与物理 ═══════ -->
+  <div class="cat">
+    <h2>弹性与物理</h2>
+    <div class="grid">
+      <a class="card" href="components/elastic-gallery.html">
+        <h3>🎈 弹性画廊</h3>
+        <span class="tag gsap">elastic</span>
+        <span class="tag flip">Flip</span>
+      </a>
+      <a class="card" href="components/elastic-wave.html">
+        <h3>📊 弹性音波</h3>
+        <span class="tag gsap">elastic</span>
+        <span class="tag gsap">stagger</span>
+      </a>
+      <a class="card" href="components/gooey-blobs.html">
+        <h3>🫠 粘性形变</h3>
+        <span class="tag svg">SVG filter</span>
+        <span class="tag gsap">mouse repel</span>
+      </a>
+      <a class="card" href="components/liquid-button.html">
+        <h3>💧 液态按钮</h3>
+        <span class="tag svg">SVG filter</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- ═══════ 拖拽交互 ═══════ -->
+  <div class="cat">
+    <h2>拖拽交互</h2>
+    <div class="grid">
+      <a class="card" href="components/before-after-slider.html">
+        <h3>🔄 对比滑块</h3>
+        <span class="tag drag">Draggable</span>
+        <span class="tag gsap">clip-path</span>
+      </a>
+      <a class="card" href="components/flip-drag-reorder.html">
+        <h3>🔀 拖拽排序</h3>
+        <span class="tag drag">Draggable</span>
+        <span class="tag flip">Flip</span>
+      </a>
+      <a class="card" href="components/infinite-marquee.html">
+        <h3>🎠 无限滚动条</h3>
+        <span class="tag gsap">repeat:-1</span>
+        <span class="tag gsap">hover pause</span>
+      </a>
+  </div>
+
+  <!-- ═══════ GSAP 核心 ═══════ -->
+  <div class="cat">
+    <h2>GSAP 核心能力</h2>
+    <div class="grid">
+      <a class="card" href="components/timeline-controller.html">
+        <h3>⏱️ 时间线编排</h3>
+        <span class="tag gsap">Timeline</span>
+        <span class="tag gsap">labels</span>
+      </a>
+      <a class="card" href="components/stagger-origins.html">
+        <h3>🎛️ 交错源点</h3>
+        <span class="tag gsap">stagger.from</span>
+        <span class="tag gsap">grid</span>
+      </a>
+    </div>
+  </div>
+
+
+  <!-- ═══════ Three.js 点云 ═══════ -->
+  <div class="cat">
+    <h2>Three.js · 点云与形态</h2>
+    <div class="grid">
+      <a class="card" href="components/pointcloud-morph.html">
+        <h3>🌌 点云形态变换</h3>
+        <span class="tag three">3000粒子</span>
+        <span class="tag st">6种形态</span>
+      </a>
+      <a class="card" href="components/pointcloud-text-morph.html">
+        <h3>🔤 点云文字变形</h3>
+        <span class="tag three">2000粒子</span>
+        <span class="tag st">文字采样</span>
+      </a>
+      <a class="card" href="components/vertex-morph.html">
+        <h3>🔺 顶点形变</h3>
+        <span class="tag three">BufferGeometry</span>
+        <span class="tag st">球体↔环结↔立方体</span>
+      </a>
+      <a class="card" href="components/shader-distortion.html">
+        <h3>🌀 着色器扭曲</h3>
+        <span class="tag three">ShaderMaterial</span>
+        <span class="tag three">3D noise</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- ═══════ Three.js 场景 ═══════ -->
+  <div class="cat">
+    <h2>Three.js · 场景与特效</h2>
+    <div class="grid">
+      <a class="card" href="components/virtual-gallery.html">
+        <h3>🏛️ 虚拟画廊</h3>
+        <span class="tag three">camera path</span>
+        <span class="tag st">ScrollTrigger</span>
+      </a>
+      <a class="card" href="components/threejs-scroll-tour.html">
+        <h3>🚀 3D 滚动导览</h3>
+        <span class="tag three">多物体场景</span>
+        <span class="tag st">ScrollTrigger</span>
+      </a>
+      <a class="card" href="components/disassembly-3d.html">
+        <h3>💥 3D 拆解</h3>
+        <span class="tag three">7零件</span>
+        <span class="tag st">stagger</span>
+      </a>
+      <a class="card" href="components/day-night-cycle.html">
+        <h3>🌗 日夜循环</h3>
+        <span class="tag three">光照+天空</span>
+        <span class="tag st">ScrollTrigger</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- ═══════ Three.js 材质 ═══════ -->
+  <div class="cat">
+    <h2>Three.js · 材质与渲染</h2>
+    <div class="grid">
+      <a class="card" href="components/wireframe-solid-crossfade.html">
+        <h3>🔲 线框 ↔ 实体</h3>
+        <span class="tag three">双材质</span>
+        <span class="tag st">crossfade</span>
+      </a>
+      <a class="card" href="components/light-trail.html">
+        <h3>💫 光带尾迹</h3>
+        <span class="tag three">TubeGeometry</span>
+        <span class="tag three">Bezier</span>
+      </a>
+      <a class="card" href="components/glass-refraction.html">
+        <h3>🪟 玻璃折射</h3>
+        <span class="tag three">PhysicalMaterial</span>
+        <span class="tag st">ScrollTrigger</span>
+      </a>
+      <a class="card" href="components/pixelation-transition.html">
+        <h3>👾 像素化降级</h3>
+        <span class="tag three">setPixelRatio</span>
+        <span class="tag st">scrub</span>
+      </a>
+    </div>
+  </div>
+
+</div>
+<div class="footer">Gasp-Design · 2026 · Powered by GSAP 3.12.7</div>
+
+</body>
+</html>
